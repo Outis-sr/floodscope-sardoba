@@ -1,5 +1,5 @@
 # raw data pack: never commit (download instructions in README section 2)
-data/
+/data/
 uzspace_ch1_sardoba_flood_pack*/
 *.zip
 # environments and caches
