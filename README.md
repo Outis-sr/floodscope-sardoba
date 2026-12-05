@@ -26,7 +26,7 @@ Sample check on the 36 validation points (section 4.4): 11 correctly detected, 1
 
 ## 1. Team name and selected challenge
 
-- **Team:** `TODO team name`
+- **Team:** FASA
 - **Challenge:** Challenge 1, Flood Impact Analysis: Flood Extent and Exposed Assets (Sardoba dam breach, Syrdarya Region).
 - **Product:** FloodScope Sardoba.
 
@@ -34,10 +34,8 @@ Sample check on the 36 validation points (section 4.4): 11 correctly detected, 1
 
 | Member | Role |
 |---|---|
-| `TODO name` | `TODO role, for example SAR method and validation` |
-| `TODO name` | `TODO role, for example GIS exposure and outputs` |
-| `TODO name` | `TODO role, for example dashboard and demo` |
-| `TODO name` | `TODO role, for example pitch, video and documentation` |
+| Saidumar | `TODO role` |
+| Farhod | `TODO role` |
 
 ## 3. Project description and proposed solution
 
@@ -60,11 +58,14 @@ Baseline = high + medium tiers. Full tables are in `outputs/`.
 
 | Metric | Value | Note |
 |---|---|---|
-| Likely newly flooded area | 14,043.4 ha | 16% of the 87,612.5 ha pilot area; 8,721 ha of it is high-confidence |
+| Likely newly flooded area | 14,043.4 ha | range 8,721 to 16,272 ha (conservative to liberal); 16% of the 87,612.5 ha pilot area; 8,721 ha of the baseline is high-confidence |
 | Potentially exposed cropland | 7,769.9 ha | WorldCover 2020 class 40 |
 | Potentially exposed drivable roads | 51.26 km | indicative, OSM postdates May 2020 |
 | Potentially exposed all mapped roads | 115.73 km | indicative |
 | Built-up land inside the footprint | 94.4 ha | 587.8 ha within 200 m of it |
+
+The medium tier is in the headline because the brief asks for *likely* newly flooded area. The high tier
+alone (8,721 ha) is the lower bound, and the liberal mode (16,272 ha) is the upper bound of the range.
 
 Exposed roads by class (baseline, clipped km): unclassified 29.70, trunk 8.49, residential 7.91,
 secondary 3.51, living_street 0.96, tertiary 0.53, primary 0.11, trunk_link 0.05 (drivable, total 51.26);
@@ -104,7 +105,8 @@ CRS of every input. Areas are pixel counts times 0.01 ha, lengths are geometry l
    dates. Lee keeps field edges while smoothing homogeneous areas, and it is fast and deterministic.
 2. **Directional change.** `d = post - pre` in dB for VV and VH. Only a *decrease* counts. Smooth open
    water reflects the radar pulse away from the sensor (specular reflection), so new water turns dark.
-3. **Reservoir drawdown guard.** `permanent_water_mask == 1` is excluded. In addition, the drained
+3. **Reservoir drawdown guard.** `permanent_water_mask == 1` is excluded (checked: 0 pixels of the baseline
+   flood extent fall on the permanent-water mask). In addition, the drained
    reservoir margin became brighter after the breach, so the directional rule cannot flag it. An absolute
    difference `|post - pre|` would count it as flooding.
 4. **Three confidence tiers.**
@@ -130,15 +132,24 @@ CRS of every input. Areas are pixel counts times 0.01 ha, lengths are geometry l
    reserved for high-impact uncertain zones, where a field check is most informative.
 
 **How the parameters were chosen (no-tuning rule).** Only SAR physics, label-free scene statistics and the
-10 development points were used. `scripts/tune_on_dev.py` reproduces the evidence:
+10 development points were used; the 36 validation points were never used to choose a value.
+`scripts/tune_on_dev.py` reproduces the evidence:
 
 - At the dev points, detected flooded sites show dVV from -3.3 to -7.7 dB and VV post of -16.4 dB or darker.
   Non-flooded sites show dVV of -1.5 dB or higher and VV post of -7.6 dB or brighter. A -3 dB change
   threshold (a halving of backscattered power) sits 1.5 dB below the nearest non-flooded dev point. The
-  -15 dB open-water limit sits between the two groups.
+  -15 dB open-water limit is set by that dev-point gap: the darkest non-flooded dev point is at -7.6 dB
+  and the brightest detected flooded dev point at -16.4 dB, so -15 dB lies between them (a choice made from
+  10 points, not an optimised value).
 - The dark limits (-12.0 dB VV, -18.7 dB VH) are not hand-set. They are the Otsu split of the post-event
   scene histogram, computed at run time without any labels.
-- The filter window and minimum patch size follow from the filter footprint, not from any label.
+- The Lee window (3, 5 or 7 pixels) was compared on the development points only (`dev_tuning_evidence.csv`,
+  never the validation points). At 3x3, flooded dev point DEV-01 has dVV -2.39 dB and would fall below the
+  -3 dB rule; 5x5 and 7x7 both catch the same 4 of 5 flooded dev points. 5x5 was kept as the smaller filter
+  footprint (50 m instead of 70 m). This is a judgement from 10 points, not a fitted optimum.
+- ENL 4.4 is the literature-typical equivalent number of looks for Sentinel-1 IW GRDH. It was not tuned.
+- The 0.5 ha minimum patch size follows from the 50 m filter footprint, not from any label. The sensitivity
+  of the results to these choices is shown in the next paragraph.
 - One flooded dev point (DEV-02) shows no SAR decrease at all. We accepted that miss instead of loosening
   the rule, because any threshold that catches it would also flag non-flooded dev points.
 
@@ -170,6 +181,9 @@ footprint, so the field pack asks inspectors to log a Galileo HAS-corrected and 
 position with each observation. The pack defines the record schema. It does not implement OSNMA, which
 runs in the receiver.
 
+Licence: code is MIT (see `LICENSE`). The data keep their own licences: Copernicus Sentinel data, ESA
+WorldCover (CC BY 4.0), JRC Global Surface Water and OpenStreetMap (ODbL) as listed in section 4.1.
+
 Attribution: contains modified Copernicus Sentinel data [2020]. ESA WorldCover project 2020 (CC BY 4.0).
 EC JRC / Google Global Surface Water (Pekel et al., 2016). Roads (c) OpenStreetMap contributors (ODbL).
 Map rendering: MapLibre GL JS (BSD-3-Clause).
@@ -185,23 +199,76 @@ Map rendering: MapLibre GL JS (BSD-3-Clause).
 | Uncertain cases | uncertain | any | 8 | VAL-29 to VAL-36. Map says flooded for VAL-31 (medium tier), uncertain tier for VAL-34, non-flooded for the rest |
 | **Total** | | | **36** | |
 
-Per-point backscatter values and notes are in `outputs/validation_results.csv` and in the dashboard
-inspector. The explanations below are hypotheses consistent with the signal, not confirmed causes.
+**Sample rates (36-point sample).** 11 of 14 reference-flooded points were detected (79%, 95% Wilson
+interval 52% to 92%). 1 of 14 reference non-flooded points was flagged (7%, 95% Wilson interval 1% to 31%).
+These describe the checked sample only and are not area-wide accuracy.
 
-- **The three misses share one signature:** backscatter did not drop, or rose. The likely causes are water
-  that receded or infiltrated between the 4 May optical reference and the 5 May radar pass, or shallow
-  water under emergent crops or roughened by wind, which keeps backscatter high. No decrease-based rule can
-  recover these points, and they are not in the uncertain tier either.
-- **The false positive** has a VV drop without a VH drop on a moderately dark surface. This fits a
-  flood-irrigated or freshly smoothed wet field, or water that arrived after the optical image. It is in the
-  medium tier, so the conservative mode excludes it.
+Per-point backscatter values, Sentinel-2 MNDWI and notes are in `outputs/validation_results.csv` and in the
+dashboard inspector. The explanations below are hypotheses consistent with the signal, not confirmed causes.
+
+| Point | Result | dVV (dB) | dVH (dB) | VV post (dB) | MNDWI pre / post (S2) |
+|---|---|---|---|---|---|
+| VAL-04 | missed | +5.03 | +1.00 | -6.60 | -0.26 / 0.27 |
+| VAL-06 | missed | +1.14 | +3.57 | -8.35 | -0.21 / 0.36 |
+| VAL-07 | missed | +0.10 | +0.82 | -9.77 | -0.24 / 0.19 |
+| VAL-20 | false positive | -5.11 | +0.54 | -12.71 | -0.19 / -0.16 |
+
+- **The three misses share one signature:** radar backscatter did not drop (VV +0.1 to +5.0 dB, VH +0.8 to
+  +3.6 dB) and the 5 May surface is not dark (VV post -6.6 to -9.8 dB). Their post-event optical MNDWI
+  (0.27, 0.36, 0.19) is positive but clearly lower than the 11 detected points (0.50 to 0.82), so the
+  optical reference shows water that is weaker or partial there. Hypotheses: water that receded or
+  infiltrated between the 4 May optical image and the 5 May radar pass, shallow or mixed water, or water under
+  emergent crops, which keeps backscatter high. No decrease-based rule can recover these points, and they
+  are not in the uncertain tier either.
+- **The false positive (VAL-20)** has a VV drop (-5.1 dB) without a VH drop (+0.5 dB) on a moderately dark
+  surface (VV post -12.7 dB), and its optical MNDWI is negative before and after (-0.19 and -0.16), so the
+  optical image shows no open water. This fits a flood-irrigated or freshly smoothed wet field, or water that
+  arrived after the optical image. It is in the medium tier, so the conservative mode excludes it.
 - **The medium tier contains many field-shaped patches** south and west of the main plume. May irrigation
   of cotton and wheat is a known source of wet-soil false detections here. The high tier (8,721 ha) is the
-  defensible lower bound and the baseline (14,043 ha) likely includes some irrigated parcels.
+  defensible lower bound; the baseline (14,043 ha, range 8,721 to 16,272 ha) likely includes some
+  irrigated parcels.
+
+**Land cover inside the baseline flood extent** (ESA WorldCover 2020, hectares of the 14,043 ha):
+
+| WorldCover class | Hectares |
+|---|---|
+| Cropland (40) | 7,769.9 |
+| Bare / sparse vegetation (60) | 4,571.0 |
+| Grassland (30) | 1,586.2 |
+| Built-up (50) | 94.4 |
+
+The remaining 21.9 ha is tree cover, herbaceous wetland and other classes. Bare soil and cropland under
+irrigation are where wet-soil false detections are most likely, so these two classes (88% of the extent)
+deserve the most scepticism.
+
+**Sensitivity to parameter choice.** `scripts/threshold_sweep.py` changes one parameter at a time around the
+baseline and recomputes the baseline extent, exposed cropland and drivable roads (`outputs/threshold_sweep.csv`).
+The headline numbers are not replaced by these runs.
+
+| Parameter | Value | Flooded ha | Cropland ha | Drivable km | Change in flooded ha |
+|---|---|---|---|---|---|
+| Strong-drop threshold (dB, VV and VH) | -2.5 | 14,914.4 | 8,371.0 | 54.90 | +6.2% |
+| | **-3.0 (baseline)** | **14,043.4** | **7,769.9** | **51.26** | 0 |
+| | -3.5 | 13,153.1 | 7,188.9 | 47.58 | -6.3% |
+| | -4.0 | 12,252.5 | 6,654.5 | 43.36 | -12.8% |
+| Lee window (px) | 3 | 14,499.6 | 8,094.7 | 52.74 | +3.2% |
+| | 7 | 13,799.0 | 7,595.2 | 50.76 | -1.7% |
+| Minimum patch (px) | 25 | 14,201.1 | 7,882.4 | 52.10 | +1.1% |
+| | 100 | 13,811.7 | 7,605.5 | 50.52 | -1.6% |
+
+Across the tested values the flooded area moves by -12.8% to +6.2%. The strong-drop threshold matters most
+and the filter window and minimum patch size much less, so the single baseline figure depends noticeably on
+the -3 dB choice, and the 8,721 to 16,272 ha range is the better statement of uncertainty than 14,043 ha alone.
 
 Limitations:
 
 - 36 points describe the checked sample only. They are not an area-wide accuracy estimate.
+- Land that was already dark before the breach is not removed. In the baseline extent, 615.7 ha (4.4%) had
+  an unfiltered pre-event VV below -15 dB (70.7 ha, 0.5%, after Lee filtering). This is land that was
+  already dark or wet before the breach and may be pre-existing water or smooth soil rather than new flooding.
+- No comparison with Copernicus GFM or UN-SPIDER flood products was run within the 24 hours. This is the
+  first next step, and until then the extent has no external cross-check beyond the 36-point sample.
 - The optical reference is from 4 May and the SAR image from 5 May. Water may have spread or receded.
 - 5 May is four days after the breach, not necessarily the peak extent at every location.
 - Flooding under vegetation and next to buildings is under-detected (double bounce raises backscatter).
@@ -216,7 +283,7 @@ Limitations:
 
 ## 5. Software dependencies and installation
 
-Python 3.11 or newer (tested on 3.13, Windows 11). No GPU, no cloud account, no internet at run time.
+Python 3.13.14 (the version of the `.venv` used for all results, Windows 11); other versions were not tested. No GPU, no cloud account, no internet at run time.
 Dependencies are pinned in `requirements.txt`: numpy, scipy, pandas, rasterio, geopandas, pyogrio, shapely,
 pyproj, scikit-image, pillow. The dashboard is static HTML with MapLibre GL JS stored in `dashboard/vendor/`.
 
@@ -246,12 +313,13 @@ environment variable.
 ```
 python run_pipeline.py            # writes outputs/ and dashboard/data/
 python scripts/tune_on_dev.py     # optional: prints the dev-point evidence for the thresholds
+python scripts/threshold_sweep.py # optional: one-at-a-time sensitivity sweep, writes outputs/threshold_sweep.csv (a few minutes)
 python -m http.server 8000        # then open http://localhost:8000/dashboard/
 ```
 
 `run_pipeline.py` prints the four required numbers and the 36-point sample check, and rewrites every file
-in `outputs/` and `dashboard/data/`. A fresh virtual environment built from `requirements.txt` reproduces the
-committed CSV files byte for byte.
+in `outputs/` and `dashboard/data/`. A fresh clone with a fresh virtual environment built from
+`requirements.txt` gave the same numbers on the same machine; other machines and operating systems were not tested.
 
 In the dashboard, the five buttons under the map walk through the whole flow: compare before and after,
 see the range, open the top place, check the evidence, export the list.
@@ -267,6 +335,7 @@ floodscope/validation.py   36-point sample check, 5 exclusive categories
 floodscope/priority.py     multi-criteria priority engine, Galileo field pack
 floodscope/webexport.py    display layers for the dashboard
 scripts/tune_on_dev.py     threshold evidence from the 10 development points
+scripts/threshold_sweep.py one-at-a-time sensitivity sweep around the baseline
 dashboard/                 static web app (MapLibre GL JS, no build step, works offline)
 outputs/                   deliverables
 ```

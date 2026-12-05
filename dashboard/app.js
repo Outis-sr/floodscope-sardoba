@@ -4,349 +4,948 @@
   'use strict';
   const D = window.FLOODSCOPE;
   const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
   const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 
+  // One colour, one meaning (map, legend, lists and charts all read from here).
+  const C = { high: '#00e5ff', medium: '#2979ff', low: '#ffc107', perm: '#14286e', permLn: '#6f8cff', road: '#ff5a3c',
+    crop: '#beff3c', built: '#ff40a0', ctx: '#ffffff', ink: '#04122e' };
   const CAT = {
-    correctly_detected_flooding: { label: 'Water in both map and reference', short: 'Agree: water', color: '#00b386', sym: '\u2713' },
-    false_positive: { label: 'Map says water, reference says dry', short: 'False alarm', color: '#ff6a1f', sym: '\u2715' },
-    missed_flooding: { label: 'Reference says water, map missed it', short: 'Missed', color: '#f0e442', sym: '!' },
-    correctly_non_flooded: { label: 'Dry in both map and reference', short: 'Agree: dry', color: '#aab4c5', sym: '\u2013' },
-    uncertain_case: { label: 'Reference itself is unsure', short: 'Ref. unsure', color: '#cc79a7', sym: '?' },
+    correctly_detected_flooding: { label: 'Water in both map and reference', short: 'Agree: water', lg: 'water in both', color: '#00b386', sym: '✓' },
+    false_positive: { label: 'Map says water, reference says dry', short: 'False alarm', lg: 'false alarm', color: '#ff8a4c', sym: '✕' },
+    missed_flooding: { label: 'Reference says water, map missed it', short: 'Missed', lg: 'missed water', color: '#f0e442', sym: '!' },
+    correctly_non_flooded: { label: 'Dry in both map and reference', short: 'Agree: dry', lg: 'dry in both', color: '#aab4c5', sym: '–' },
+    uncertain_case: { label: 'Reference itself is unsure', short: 'Reference unsure', lg: 'reference unsure', color: '#cc79a7', sym: '?' },
   };
   const MODE_TIERS = { conservative: ['high'], baseline: ['high', 'medium'], liberal: ['high', 'medium', 'uncertain'] };
   const MODE_NOTE = {
-    conservative: 'Lower bound: only where both radar channels dropped to open-water levels (high confidence).',
-    baseline: 'Reported result: high + medium confidence. Permanent water and the drained reservoir are excluded.',
-    liberal: 'Upper bound: also counts areas with weak radar evidence. Not the reported result.',
+    conservative: 'Lower bound: only where both radar channels dropped to open-water levels.',
+    baseline: 'Reported result: high and medium confidence. Water that was already there is excluded.',
+    liberal: 'Upper bound: also counts weak evidence. Not the reported result.',
   };
-  const POST_TAG = { post: 'AFTER &middot; 5 May 2020, 01:30 UTC', change: 'CHANGE &middot; red = signal dropped (new water) &middot; cyan = rose',
-    sat: 'Satellite photo &middot; Esri World Imagery &middot; recent, not from May 2020',
-    osm: 'Street map &middot; current, newer than the flood' };
+  const tag = (k, t) => `<b>${k}</b><span>${t}</span>`;
+  const POST_TAG = { post: tag('After', '5 May 2020 &middot; 01:30 UTC'),
+    change: tag('Change', 'Red = signal dropped<br>Cyan = signal rose'),
+    sat: tag('Satellite', 'Esri World Imagery<br>Recent, not from May 2020'),
+    osm: tag('Streets', 'Current street map<br>Newer than the flood') };
+  const BASE_NAME = { post: 'Radar', change: 'Change', sat: 'Satellite', osm: 'Streets' };
+  const RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const FADE_MS = RM ? 0 : 200;
+  // The full-area view keeps the analysis area clear of the tags (top) and of the legend and the tour (bottom).
+  const FIT = { padding: { top: 56, bottom: 170, left: 24, right: 24 } };
+  const fit = () => { const lg = $('#legend'); const w = $('#mapwrap');
+    // Simple view: keep the area clear of the summary cards (left) and of the legend (right)
+    if (view === 'simple') { const wide = w.clientWidth > 1100; return { padding: { top: 24, bottom: 44, left: wide ? 336 : 24, right: wide ? 276 : 24 } }; }
+    const b = lg && lg.offsetHeight ? w.clientHeight - lg.offsetTop + 8 : 170;
+    return { padding: { top: 56, bottom: Math.max(64, Math.min(b, Math.round(w.clientHeight * 0.3))), left: 24, right: 24 } }; };
   let mode = 'baseline';
+  let base = 'post';
+  let curTab = 'priority';
+  let valAuto = false;   // check points were switched on by opening the evidence tab, not by the user
+  // Two views of the same data: Simple (default) and Expert (?view=expert). The choice lives in the URL.
+  const QS = new URLSearchParams(location.search);
+  let view = (QS.get('view') || (/view=(\w+)/.exec(location.hash) || [])[1]) === 'expert' ? 'expert' : 'simple';
+  document.body.classList.add('v-' + view);
+  let sBase = 'light';      // Simple view background: light | sat | radar
+  let introOn = false;      // the fly-in is running
+  const simple = () => view === 'simple';
+  const INTRO_FIRST = view === 'simple' && QS.get('intro') !== '0' && !RM;   // fly-in on the first load
+  if (INTRO_FIRST) { document.body.classList.add('intro'); setTimeout(() => { if (!introOn) document.body.classList.remove('intro'); }, 9000); }
+  const effBase = () => (simple() ? (introOn ? 'sat' : { light: 'light', sat: 'sat', radar: 'post' }[sBase]) : base);
 
   const bounds = (() => {
     const c = D.corners; return [[c[3][0], c[3][1]], [c[1][0], c[1][1]]];
   })();
   const img = (file) => ({ type: 'image', url: 'data/' + file, coordinates: D.corners });
-  const blank = { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#05080f' } }] };
+  const OFM_URL = 'https://tiles.openfreemap.org/planet';
+  const blank = { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', transition: { duration: FADE_MS, delay: 0 }, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#05080f' } }] };
 
-  const map = new maplibregl.Map({ container: 'map', style: blank, bounds, fitBoundsOptions: { padding: { top: 24, bottom: 62, left: 20, right: 20 } }, dragRotate: false, pitchWithRotate: false, attributionControl: false });
-  const pre = new maplibregl.Map({ container: 'map-pre', style: blank, bounds, fitBoundsOptions: { padding: { top: 24, bottom: 62, left: 20, right: 20 } }, interactive: false, maxPitch: 70, attributionControl: false });
+  const map = new maplibregl.Map({ container: 'map', style: blank, bounds, fitBoundsOptions: FIT, dragRotate: false, pitchWithRotate: false, attributionControl: false, minZoom: 8.5, maxZoom: 17.5 });
+  const pre = new maplibregl.Map({ container: 'map-pre', style: blank, bounds, fitBoundsOptions: FIT, interactive: false, maxPitch: 70, attributionControl: false, minZoom: 8.5, maxZoom: 17.5 });
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
   map.touchZoomRotate.disableRotation();
-  const sync = () => pre.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+  const sync = () => !simple() && pre.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
   map.on('move', sync);
+  const ZI = (...st) => ['interpolate', ['linear'], ['zoom'], ...st];
+  const SAR_OP = ZI(14.5, 1, 16, 0.55);
+  const SAR_CON = ZI(14, 0, 15.5, 0.25);   // a little more contrast when zoomed in, same on the before and the after image
+  const FILL_OP = ZI(12, 0.8, 12.5, 0.78, 13.5, 0);   // PNG masks fade out where vector polygons take over
+  const isRadar = () => base === 'post' || base === 'change';
+
+  // ---- status chips: loading, needs internet, short messages -------------------
+  const chips = {}; let toastT;
+  function chip(k, text) {
+    if ((chips[k] || null) === (text || null)) return;
+    if (text) chips[k] = text; else delete chips[k];
+    $('#status').innerHTML = ['load', 'toast'].filter((x) => chips[x]).map((x) => `<div class="chip-s ${x}">${esc(chips[x])}</div>`).join('');
+  }
+  function toast(text) { chip('toast', null); chip('toast', text); clearTimeout(toastT); toastT = setTimeout(() => chip('toast', null), 6000); }
+
+  // ---- online sources: detect failure, say so, fall back to Radar ------------
+  const net = { ofm: null, sat: null }; const seen = { ofm: false, sat: false }; let satErr = 0;
+  function setNet(k, ok) {
+    if (net[k] === ok) return; net[k] = ok;
+    const bk = k === 'sat' ? 'sat' : 'osm'; const b = document.querySelector(`#base button[data-base="${bk}"]`);
+    if (!b.dataset.t) b.dataset.t = b.title;
+    b.disabled = !ok;
+    b.title = ok ? b.dataset.t : `${BASE_NAME[bk]} needs internet: the map server could not be reached. Radar and Change work offline.`;
+    if (k === 'ofm') {
+      const cb = document.querySelector('#layers input[data-layer="labels"]');
+      if (cb) cb.closest('label').title = ok ? '' : 'No internet: the main place names come from a list stored with the dashboard. Road names need internet.';
+    }
+    if (!ok && base === bk) { setBase('post'); if (!simple()) toast(`${BASE_NAME[bk]} needs internet. Showing Radar instead.`); }
+    // Simple view: same rule. The light map and the satellite photo need internet; Radar always works.
+    const sk = k === 'sat' ? 'sat' : 'light'; const sb = document.querySelector(`#sbase button[data-sbase="${sk}"]`);
+    if (!sb.dataset.t) sb.dataset.t = sb.title;
+    sb.disabled = !ok; sb.title = ok ? sb.dataset.t : 'Needs internet: the map server could not be reached. Radar works offline.';
+    if (k === 'sat' && introState === 1) { if (ok) introGo(); else endIntro(true); }
+    if (!ok && sBase === sk) { sBase = 'radar'; showBase(); if (simple()) toast(`${sk === 'sat' ? 'Satellite' : 'The light map'} needs internet. Showing Radar instead.`); }
+    const off = [net.sat === false && 'Satellite', net.ofm === false && 'Streets'].filter(Boolean);
+    $('#net-note').textContent = off.length ? `${off.join(' and ')} ${off.length > 1 ? 'need' : 'needs'} internet.` : '';
+    applyLayers(); updLoading();
+  }
+  function probe() {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    fetch(OFM_URL, { signal: ctl.signal, cache: 'no-store' }).then((r) => setNet('ofm', r.ok)).catch(() => { if (!seen.ofm) setNet('ofm', false); }).finally(() => clearTimeout(t));
+    const im = new Image(); im.onload = () => setNet('sat', true); im.onerror = () => { if (!seen.sat) setNet('sat', false); };
+    im.src = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/4/6/11?t=' + Date.now();
+  }
+  // Tile, glyph and source fetch errors are expected without internet: handled here, never thrown to the console.
+  const onMapErr = (e) => {
+    const id = e && e.sourceId;
+    if (id === 'ofm' && !seen.ofm) setNet('ofm', false);
+    if (id === 'sat' && !seen.sat && ++satErr >= 2) setNet('sat', false);
+  };
+  map.on('error', onMapErr); pre.on('error', onMapErr);
+  map.on('sourcedata', (e) => { if (e.tile && (e.sourceId === 'ofm' || e.sourceId === 'sat') && !seen[e.sourceId]) { seen[e.sourceId] = true; setNet(e.sourceId, true); } });
+  window.addEventListener('offline', () => { seen.ofm = seen.sat = false; setNet('ofm', false); setNet('sat', false); });
+  window.addEventListener('online', () => { satErr = 0;
+    [map, pre].forEach((m) => { try { const s = m.getSource('ofm'); if (s && s.setUrl) s.setUrl(OFM_URL); } catch (err) { /* retried on next probe */ } });
+    probe(); });
+  function updLoading() {
+    const eb = effBase(); const s = eb === 'sat' ? 'sat' : eb === 'osm' || eb === 'light' ? 'ofm' : null;
+    let busy = false;
+    if (s && net[s] !== false && map.getSource(s)) busy = !map.isSourceLoaded(s);
+    chip('load', busy && !introOn ? (s === 'sat' ? 'Loading imagery…' : eb === 'light' ? 'Loading map…' : 'Loading street map…') : null);
+  }
+  ['sourcedataloading', 'sourcedata', 'idle'].forEach((ev) => map.on(ev, updLoading));
+
+  // zoom-dependent sizing for HTML markers, the radar-pixel chip and the zoom-dependent legend rows
+  let zCtx = false; let zVec = false; let zKey = '';
+  const onZoom = () => {
+    const z = map.getZoom();
+    const ms = z < 11.5 ? Math.max(0.78, 1 - (11.5 - z) * 0.11) : Math.min(1.4, 1 + Math.max(0, z - 12) * 0.08);
+    $('#mapwrap').style.setProperty('--ms', ms.toFixed(2));
+    $('#mapwrap').classList.toggle('far', z < 10.2); $('#mapwrap').classList.toggle('vfar', z < 9.6);
+    $('#res-chip').style.display = z >= 14 && isRadar() ? '' : 'none';
+    const k = (z >= 13 ? 'v' : '') + (z >= 14 ? 'c' : '');
+    if (k !== zKey) { zKey = k; zVec = z >= 13; zCtx = z >= 14; renderLegend(); }
+  };
+  map.on('zoom', onZoom);
 
   // ---- layers ------------------------------------------------------------
+  const sw = (cls, style) => `<span class="sw ${cls}"${style ? ` style="${style}"` : ''}></span>`;
+  const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  // swatch = outline + translucent fill, the way the layer is drawn
+  const fsw = (col, a, ln) => sw('', `background:${rgba(col, a)};box-shadow:inset 0 0 0 1.5px ${rgba(col, ln == null ? 1 : ln)}`);
+  const SW = {
+    flood: '<span class="sw flood"><i></i><i></i></span>', low: sw('hatch'), perm: sw('perm'),
+    road: sw('line', `--c:${C.road}`), track: sw('line thin', `--c:${C.road}`), ctxroad: sw('line thin', `--c:${C.ctx}`),
+    prio: `<span class="sw dots"><i style="background:${C.high}"></i><i style="background:${C.medium}"></i><i style="background:${C.low}"></i></span>`,
+    labels: '<span class="sw txt">Aa</span>', crop: sw('cropdots'), built: sw('', `background:${rgba(C.built, 0.45)}`),
+    val: `<i class="vsym" style="background:${CAT.correctly_detected_flooding.color}">✓</i>`, dev: sw('pt', 'background:#fff'),
+    aoi: sw('dash'), ctx: sw('ctx'), later: sw('dash later'),
+  };
   const LAYERS = [
-    { id: 'flood', name: 'New water (by confidence)', color: 'linear-gradient(90deg,#00e5ff 50%,#2979ff 50%)', on: true },
-    { id: 'low', name: 'Weak evidence (not counted)', color: '#ffc107', on: true },
-    { id: 'perm', name: 'Water that was already there', color: '#14286e', on: true },
-    { id: 'roadsx', name: 'Roads inside the water', color: '#ff3d3d', on: true },
-    { id: 'prio', name: 'Places to check first', color: '#ffffff', on: true },
-    { id: 'labels', name: 'Place names (needs internet)', color: '#e6ebf5', on: true },
-    { id: 'crop', name: 'Cropland inside the water', color: '#beff3c', on: false, more: true },
-    { id: 'built', name: 'Built-up areas', color: '#ff40a0', on: false, more: true },
-    { id: 'roads', name: 'All mapped roads', color: '#9aa4b5', on: false, more: true },
-    { id: 'val', name: '36 check points', color: '#00b386', on: false, more: true },
-    { id: 'dev', name: '10 tuning points', color: '#fb7185', on: false, more: true },
+    { id: 'flood', name: 'New water (by confidence)', sw: SW.flood, on: true },
+    { id: 'low', name: 'Weak evidence (not counted)', sw: SW.low, on: true },
+    { id: 'perm', name: 'Water that was already there', sw: SW.perm, on: true },
+    { id: 'roadsx', name: 'Roads in the water', sw: SW.road, on: true },
+    { id: 'prio', name: 'Places to check first', sw: SW.prio, on: true },
+    { id: 'labels', name: 'Place and road names', sw: SW.labels, on: true },
+    { id: 'crop', name: 'Cropland in the water', sw: SW.crop, on: false, more: true },
+    { id: 'built', name: 'Built-up areas', sw: SW.built, on: false, more: true },
+    { id: 'roads', name: 'Other mapped roads', sw: SW.ctxroad, on: false, more: true },
+    { id: 'val', name: '36 check points', sw: SW.val, on: false, more: true },
+    { id: 'dev', name: '10 development points', sw: SW.dev, on: false, more: true },
   ];
   const state = Object.fromEntries(LAYERS.map((l) => [l.id, l.on]));
+  // Simple view shows its own few layers (s-*); of the Expert layers only the pins and the place names stay.
+  const SIMPLE_ON = Object.assign(Object.fromEntries(LAYERS.map((l) => [l.id, false])), { prio: true, labels: true });
+  const S_ROAD = '#14171f'; const S_PERM = '#1E88E5';
+  const SPAL = { light: { f: '#1040D8', ln: '#061A5C', op: 0.86, aoi: '#6b7482' }, sat: { f: '#00E5FF', ln: '#F2FEFF', op: 0.66, aoi: '#ffffff' }, radar: { f: '#00E5FF', ln: '#F2FEFF', op: 0.7, aoi: '#ffffff' } };
+  let palKey = '';
+  function applySimple() {
+    const on = simple() && !introOn; const p = SPAL[sBase];
+    document.body.style.setProperty('--s-flood', p.f); document.body.style.setProperty('--s-flood-ln', p.ln);
+    if (on && map.getLayer('s-flood') && palKey !== sBase) { palKey = sBase;
+      map.setPaintProperty('s-flood', 'fill-color', p.f); map.setPaintProperty('s-aoi', 'line-color', p.aoi);
+      if (map.getLayer('s-flood-ln')) map.setPaintProperty('s-flood-ln', 'line-color', p.ln); }
+    vis('s-perm', on); vis('s-flood', on, on ? p.op : undefined); vis('s-flood-ln', on);
+    vis('s-road-case', on); vis('s-road', on); vis('s-aoi', on);
+  }
+  // Outer edge of the new water only: borders shared by two confidence levels are dropped, so Simple shows one area.
+  function ensureOutline() {
+    const V = window.FLOODSCOPE_VEC; if (!V || !V.tiers || map.getSource('fvo') || !map.getLayer('s-flood')) return;
+    const seen = new Map(); const sc = V.scale;
+    const walk = (fn) => ['medium', 'high'].forEach((t) => (V.tiers[t] || []).forEach((poly) => poly.forEach((r) => { let x = 0, y = 0, px = 0, py = 0; fn(null);
+      for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; if (i) { const a = px + ',' + py, b = x + ',' + y; fn(a < b ? a + '|' + b : b + '|' + a, px, py, x, y); } px = x; py = y; } })));
+    walk((k) => { if (k) seen.set(k, (seen.get(k) || 0) + 1); });
+    const lines = []; let run = null;
+    walk((k, px, py, x, y) => { if (k && seen.get(k) === 1) { if (!run) { run = [[px / sc, py / sc]]; lines.push(run); } run.push([x / sc, y / sc]); } else run = null; });
+    map.addSource('fvo', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } } });
+    map.addLayer({ id: 's-flood-ln', type: 'line', source: 'fvo', layout: { visibility: 'none', 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': SPAL.light.ln, 'line-width': ZI(9, 0.9, 12, 1.5, 17, 2.6) } }, 's-aoi');
+    palKey = ''; applySimple();
+  }
   const markers = [];
   const valMarkers = [];
 
-  function vis(id, on) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); }
+  // Layers fade in and out (200 ms) instead of jump-cutting. A hidden layer rests at opacity 0 with visibility none.
+  const OPP = { raster: ['raster-opacity'], fill: ['fill-opacity'], line: ['line-opacity'], background: ['background-opacity'], circle: ['circle-opacity', 'circle-stroke-opacity'] };
+  const fadeReg = new Map();
+  function setVis(m, id, on, op) {
+    const lyr = m.getLayer(id); if (!lyr) return;
+    const props = OPP[lyr.type];
+    if (!props) { m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); return; }
+    const key = (m === map ? 'a:' : 'b:') + id; let r = fadeReg.get(key);
+    if (!r) {
+      r = { on: m.getLayoutProperty(id, 'visibility') !== 'none', val: props.map((q) => { const v = m.getPaintProperty(id, q); return v == null ? 1 : v; }) };
+      fadeReg.set(key, r);
+      if (!r.on) props.forEach((q) => m.setPaintProperty(id, q, 0));
+    }
+    const newOp = op != null && JSON.stringify(op) !== JSON.stringify(r.val[0]);
+    if (newOp) r.val[0] = op;
+    if (on) {
+      clearTimeout(r.t);
+      if (!r.on) m.setLayoutProperty(id, 'visibility', 'visible');
+      if (!r.on || newOp) props.forEach((q, i) => m.setPaintProperty(id, q, r.val[i]));
+    } else if (r.on) {
+      props.forEach((q) => m.setPaintProperty(id, q, 0));
+      r.t = setTimeout(() => { if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', 'none'); }, FADE_MS + 60);
+    }
+    r.on = on;
+  }
+  const vis = (id, on, op) => setVis(map, id, on, op);
+  const visP = (id, on, op) => setVis(pre, id, on, op);
+  const showLow = () => state.low || (state.flood && mode === 'liberal');
 
   function applyLayers() {
-    const t = MODE_TIERS[mode];
-    const showLow = state.low || (state.flood && mode === 'liberal');
-    vis('flood_high', state.flood);
-    vis('flood_medium', state.flood && t.includes('medium'));
-    vis('flood_low', showLow);
-    vis('perm', state.perm); vis('crop', state.crop); vis('built', state.built);
-    vis('roads', state.roads); vis('roadsx', state.roadsx); vis('roadsx-case', state.roadsx); vis('roadsx-glow', state.roadsx);
-    vis('dev', state.dev); vis('labels', state.labels); vis('labels-road', state.labels);
-    markers.forEach((m) => { m.getElement().style.display = state.prio ? '' : 'none'; });
-    valMarkers.forEach((m) => { m.getElement().style.display = state.val ? '' : 'none'; });
+    // Simple view: the Expert layers rest (state is kept untouched) and the s-* layers take over, see applySimple()
+    const sv = simple(); const st = sv ? SIMPLE_ON : state; const md = sv ? 'baseline' : mode;
+    const t = MODE_TIERS[md]; const med = st.flood && t.includes('medium'); const low = !sv && showLow(); const ch = !sv && base === 'change';
+    // On the Change background the red/cyan evidence must stay visible: outlines only, no fill.
+    const png = ch ? PNG_CH : FILL_OP; const fo = ch ? 0 : FV_FILL;
+    vis('flood_high', st.flood, png); vis('flood_medium', med, png); vis('flood_low', low, png);
+    vis('fv-high', st.flood, fo); vis('fv-high-ln', st.flood);
+    vis('fv-medium', med, fo); vis('fv-medium-ln', med);
+    vis('fv-low', low, ch ? 0 : LOW_FILL); vis('fv-low-case', low); vis('fv-low-ln', low);
+    visP('fv-later-high', st.flood); visP('fv-later-medium', med);
+    ['perm', 'perm-fill', 'perm-ln'].forEach((id) => { vis(id, st.perm); visP(id, state.perm); });
+    if (st.crop && !map.getLayer('crop-fill')) loadCrop();
+    if (map.getLayer('crop-fill')) map.setFilter('crop-fill', ['in', ['get', 't'], ['literal', t.map((x) => (x === 'uncertain' ? 'low' : x))]]);
+    vis('crop-fill', st.crop); vis('built', st.built);
+    vis('roads-case', st.roads); vis('roads', st.roads);
+    vis('roadsx', st.roadsx); vis('roadsx-case', st.roadsx); vis('roadsx-glow', st.roadsx);
+    vis('dev', st.dev); vis('aoi', !sv);
+    const lab = st.labels && net.ofm !== false && !introOn; const dark = sv && effBase() === 'light';   // dark names on the light map
+    vis('labels', lab && !dark); visP('labels', lab);
+    ['labels-road', 'labels-road2'].forEach((id) => { vis(id, lab && !sv && isRadar()); visP(id, lab); });
+    vis('vb-roadname', lab && !sv && !isRadar());
+    vis('sl-place', lab && dark); vis('sl-roadname', lab && dark);
+    localNames(st.labels && net.ofm === false);
+    ['mk-collide'].forEach((id) => { vis(id, st.prio); visP(id, st.prio); });
+    ['vm-collide'].forEach((id) => { vis(id, st.val); visP(id, st.val); });
+    markers.forEach((m) => m.getElement().classList.toggle('hid', !st.prio));
+    valMarkers.forEach((m) => m.getElement().classList.toggle('hid', !st.val));
+    applySimple();
     if (map.getLayer('roadsx')) {
-      const f = ['in', ['get', 'confidence'], ['literal', t]];
+      // display only: below z14 isolated crumbs under 25 m are hidden, so a road reads as stretches, not beads
+      // (gap connectors are made per estimate, because each estimate shows a different set of pieces)
+      const rk = { conservative: 'run_c', baseline: 'run_b', liberal: 'run_l' }[md];
+      const f = ['all', ['case', ['boolean', ['get', 'bridge'], false], ['==', ['get', 'bm'], md], ['in', ['get', 'confidence'], ['literal', t]]],
+        ['any', ['>=', ['zoom'], 14], ['>=', ['coalesce', ['get', rk], 999], 25]]];
       map.setFilter('roadsx', f); map.setFilter('roadsx-case', f); map.setFilter('roadsx-glow', ['all', ['get', 'is_drivable'], f]);
     }
-    // legend lists only what is on the map right now
-    const L = [];
-    if (state.flood) { L.push(['#00e5ff', 'New water, high confidence']); if (t.includes('medium')) L.push(['#2979ff', 'New water, medium confidence']); }
-    if (showLow) L.push(['#ffc107', mode === 'liberal' ? 'Weak evidence (counted in upper bound)' : 'Weak evidence (not counted)']);
-    if (state.perm) L.push(['#14286e', 'Water already there (excluded)']);
-    if (state.roadsx) L.push(['#ff3d3d', 'Road inside the water (thin = track)']);
-    if (state.crop) L.push(['#beff3c', 'Cropland inside the water']);
-    if (state.built) L.push(['#ff40a0', 'Built-up area']);
-    let h = L.map(([c, x]) => `<div><i style="background:${c}"></i>${x}</div>`).join('');
-    if (state.prio) h += '<div><i class="dot" style="background:#fff;color:#111">1</i>Place to check, by rank</div>';
-    if (state.val) h += Object.values(CAT).map((c) => `<div><i class="dot" style="background:${c.color}">${c.sym}</i>${c.label}</div>`).join('');
-    $('#legend').innerHTML = h;
-    document.querySelectorAll('#layers input, #layers-more input').forEach((c) => { c.checked = state[c.dataset.layer]; });
+    $$('#layers input, #layers-more input').forEach((c) => { c.checked = state[c.dataset.layer]; });
+    renderLegend();
   }
 
-  function circlePoly(lon, lat, r) {
-    const pts = []; const dLat = r / 111320; const dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
-    for (let i = 0; i <= 24; i++) { const a = (i / 24) * 2 * Math.PI; pts.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]); }
-    return [pts];
+  // The legend lists exactly what is drawn right now (layer toggles, estimate, background, zoom and comparison).
+  function renderLegend() {
+    const t = MODE_TIERS[mode]; const ch = base === 'change'; const row = (s, x) => `<div class="lg">${s}<span>${x}</span></div>`; let h = '';
+    const a = ch ? (zVec ? 0 : 0.15) : zCtx ? 0.42 : 0.7; const ln = ch && !zVec ? 0.4 : 1;
+    if (state.flood) { h += row(fsw(C.high, a, ln), 'New water, high confidence'); if (t.includes('medium')) h += row(fsw(C.medium, a, ln), 'New water, medium confidence'); }
+    if (showLow()) h += row(ch ? fsw(C.low, a, ln) : SW.low, mode === 'liberal' ? 'Weak evidence (counted here)' : 'Weak evidence (not counted)');
+    if (state.perm) h += row(SW.perm, 'Water already there (excluded)');
+    if (state.crop) h += row(SW.crop, 'Cropland in the water');
+    if (state.roadsx) h += row(SW.road, 'Drivable road in the water') + row(SW.track, 'Track or service way in water');
+    if (state.built) h += row(SW.built, 'Built-up area');
+    if (state.roads) h += row(SW.ctxroad, 'Other mapped roads');
+    if (state.prio) h += row(SW.prio, 'Place to check (number = rank)');
+    if (state.dev) h += row(SW.dev, 'Development point');
+    if (state.val) h += curTab === 'validation' ? row(SW.val, 'Check point (key in right panel)')
+      : Object.values(CAT).map((c) => row(`<i class="vsym" style="background:${c.color}">${c.sym}</i>`, 'Check point: ' + c.lg)).join('');
+    h += row(SW.aoi, 'Analysis area boundary');
+    if (state.flood && zVec && $('#swipe').checked && isRadar()) h += row(SW.later, 'Where water appears later');
+    if (zCtx && isRadar() && net.ofm !== false) h += row(SW.ctx, 'Buildings, roads (OpenStreetMap)');
+    if (ch) h += row(sw('', 'background:#d8504a'), 'Red: radar signal dropped') + row(sw('', 'background:#57c7cf'), 'Cyan: radar signal rose');
+    $('#legend-body').innerHTML = h;
+  }
+  let lgT; $('#mapwrap').classList.add('lg-open');
+  $('#legend-toggle').addEventListener('click', () => setLegend($('#legend').classList.contains('closed') || $('#legend').classList.contains('closing')));
+  function setLegend(open) {
+    const lg = $('#legend'); clearTimeout(lgT); $('#legend-toggle').setAttribute('aria-expanded', String(open));
+    if (open) { lg.classList.remove('closed'); void lg.offsetHeight; lg.classList.remove('closing'); }
+    else { lg.classList.add('closing'); lgT = setTimeout(() => lg.classList.add('closed'), FADE_MS); }
+    $('#mapwrap').classList.toggle('lg-open', open);
+  }
+  // zoom buttons and scale bar ride on top of the legend, whatever its height
+  if (window.ResizeObserver) new ResizeObserver(() => $('#mapwrap').style.setProperty('--lgh', $('#legend').offsetHeight + 'px')).observe($('#legend'));
+
+  // compact flood vectors: rings are integer deltas (degrees * scale), see floodscope/webexport.py
+  function decodeTier(vec, tier) {
+    const s = vec.scale; const feats = [];
+    ((vec.tiers || {})[tier] || []).forEach((poly) => {
+      const rings = poly.map((r) => { const out = new Array(r.length / 2); let x = 0, y = 0;
+        for (let i = 0, j = 0; i < r.length; i += 2, j++) { x += r[i]; y += r[i + 1]; out[j] = [x / s, y / s]; }
+        return out; });
+      feats.push({ type: 'Feature', properties: { t: tier }, geometry: { type: 'Polygon', coordinates: rings } });
+    });
+    return feats;
+  }
+  let fvCache;
+  const fvData = () => { const V = window.FLOODSCOPE_VEC;
+    if (fvCache === undefined) fvCache = V && V.tiers ? { type: 'FeatureCollection', features: decodeTier(V, 'medium').concat(decodeTier(V, 'high')) } : null;
+    return fvCache; };
+  const FV_FILL = ZI(12.5, 0, 13.5, 0.7, 15, 0.42);
+  const LOW_FILL = ZI(12.5, 0, 13.5, 0.95);
+  const PNG_CH = ZI(12.5, 0.15, 13.5, 0);
+  const FV_LN_OP = ZI(12.5, 0, 13.5, 0.95);
+  const FV_LN_W = ZI(13, 0.8, 17, 1.8);
+
+  function hatchImage() {
+    const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d');
+    x.fillStyle = 'rgba(255,193,7,.16)'; x.fillRect(0, 0, 16, 16);
+    [['rgba(20,14,0,.85)', 5], ['#ffc107', 2.6]].forEach(([col, w]) => { x.strokeStyle = col; x.lineWidth = w;
+      for (let o = -16; o <= 48; o += 8) { x.beginPath(); x.moveTo(o, -2); x.lineTo(o - 20, 18); x.stroke(); } });
+    return x.getImageData(0, 0, 16, 16);
+  }
+  function dotsImage() {   // cropland: lime dots with a dark rim; dots, so it never reads as the amber diagonal hatch
+    const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d');
+    [[6, 6], [18, 18]].forEach(([cx, cy]) => { x.beginPath(); x.arc(cx, cy, 5.2, 0, 7); x.fillStyle = 'rgba(8,16,0,.9)'; x.fill();
+      x.beginPath(); x.arc(cx, cy, 3.6, 0, 7); x.fillStyle = C.crop; x.fill(); });
+    return x.getImageData(0, 0, 24, 24);
+  }
+  let cropReq = false;
+  function loadCrop() {   // cropland polygons (2 MB) are fetched the first time the layer is switched on
+    if (window.FLOODSCOPE_CROP) { addCrop(); return; }
+    if (cropReq) return; cropReq = true;
+    const s = document.createElement('script'); s.src = 'data/cropland_vectors.js'; s.onload = addCrop;
+    s.onerror = () => { cropReq = false; toast('The cropland layer could not be loaded.'); }; document.body.appendChild(s);
+  }
+  function addCrop() {
+    const V = window.FLOODSCOPE_CROP; if (!V || map.getSource('cropv') || !map.getLayer('aoi')) return;
+    map.addSource('cropv', { type: 'geojson', data: { type: 'FeatureCollection', features: ['high', 'medium', 'low'].reduce((a, tn) => a.concat(decodeTier(V, tn)), []) } });
+    const before = ['fv-low-case', 'fv-medium-ln', 'aoi'].find((id) => map.getLayer(id));
+    map.addLayer({ id: 'crop-fill', type: 'fill', source: 'cropv', layout: { visibility: 'none' }, paint: { 'fill-pattern': 'dots-crop', 'fill-opacity': 1 } }, before);
+    vis('crop-fill', false);
+    setTimeout(applyLayers, 40);
   }
 
+  // place and road names from OpenFreeMap vector tiles (OpenStreetMap data, no API key); same layers on both maps,
+  // so names continue across the before/after divider. Markers reserve their space, so names move aside.
+  const txt = { 'text-color': '#ffffff', 'text-halo-color': 'rgba(5,8,15,.92)', 'text-halo-width': 1.6 };
+  const nm = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
+  function addNames(m) {
+    // road names sit beside the line (never on the red exposed stretch) and repeat every 300 px
+    const rd = (id, cls, mz) => m.addLayer({ id, type: 'symbol', source: 'ofm', 'source-layer': 'transportation_name', minzoom: mz,
+      filter: ['in', ['get', 'class'], ['literal', cls]],
+      layout: { 'symbol-placement': 'line', 'symbol-spacing': 300, 'text-field': ['coalesce', ['get', 'ref'], nm], 'text-font': ['Noto Sans Regular'], 'text-size': ZI(11, 12, 17, 14),
+        'text-offset': [0, 1.1], 'text-max-angle': 40, 'text-padding': 4 },
+      paint: { ...txt, 'text-color': '#e3e9f5' } });
+    rd('labels-road', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], 11);
+    rd('labels-road2', ['minor', 'service', 'track'], 14);
+    m.addLayer({ id: 'labels', type: 'symbol', source: 'ofm', 'source-layer': 'place',
+      filter: ['all', ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet', 'suburb']]], ['within', D.aoi]],
+      layout: { 'text-field': nm, 'text-font': ['Noto Sans Bold'], 'text-size': ZI(8, ['match', ['get', 'class'], 'city', 15, 'town', 13, 12], 16, ['match', ['get', 'class'], 'city', 20, 'town', 18, 15]),
+        'text-variable-anchor': ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'], 'text-radial-offset': 0.5, 'text-justify': 'auto', 'text-padding': 6, 'text-max-width': 8 }, paint: txt });
+  }
+  function addCollide(m) {
+    m.addImage('blank', { width: 4, height: 4, data: new Uint8Array(64) });
+    m.addSource('mkc', { type: 'geojson', data: D.priority });
+    m.addSource('vmc', { type: 'geojson', data: D.validation });
+    const lay = (size) => ({ 'icon-image': 'blank', 'icon-size': size, 'icon-allow-overlap': true, 'icon-padding': 2 });
+    m.addLayer({ id: 'mk-collide', type: 'symbol', source: 'mkc', layout: lay(ZI(12, 9, 17, 12)) });
+    m.addLayer({ id: 'vm-collide', type: 'symbol', source: 'vmc', layout: { ...lay(ZI(12, 6.5, 17, 9)), visibility: 'none' } });
+  }
+  function addContext(m, before, op) {   // buildings and roads for the radar views when zoomed in (stronger on the before image)
+    m.addLayer({ id: 'ov-bld', type: 'fill', source: 'ofm', 'source-layer': 'building', minzoom: 14, paint: { 'fill-color': '#ffffff', 'fill-opacity': op, 'fill-outline-color': 'rgba(255,255,255,.5)' } }, before);
+    m.addLayer({ id: 'ov-road', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 14,
+      filter: ['!', ['in', ['get', 'class'], ['literal', ['path', 'rail', 'transit', 'ferry']]]], paint: { 'line-color': '#ffffff', 'line-opacity': op, 'line-width': ZI(14, 0.8, 17.5, 4) } }, before);
+  }
+  function addPerm(m) {
+    m.addSource('perm', img('permanent_water.png'));
+    m.addLayer({ id: 'perm', type: 'raster', source: 'perm', paint: { 'raster-opacity': D.perm ? ZI(12.5, 0.9, 13.5, 0) : 0.9, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } });
+    if (!D.perm) return;
+    m.addSource('permv', { type: 'geojson', data: D.perm });
+    m.addLayer({ id: 'perm-fill', type: 'fill', source: 'permv', minzoom: 12.5, paint: { 'fill-color': C.perm, 'fill-opacity': ZI(12.5, 0, 13.5, 0.88) } });
+    m.addLayer({ id: 'perm-ln', type: 'line', source: 'permv', layout: { 'line-join': 'round' }, paint: { 'line-color': C.permLn, 'line-opacity': 0.95, 'line-width': ZI(9, 0.5, 13, 1, 17, 1.8) } });
+  }
+  const AOI_PAINT = { 'line-color': '#fff', 'line-width': 1.5, 'line-dasharray': [3, 2] };
+
+  function addLowVectors() {
+    const V = window.FLOODSCOPE_VEC_LOW; if (!V || map.getSource('fvecl')) return;
+    map.addSource('fvecl', { type: 'geojson', data: { type: 'FeatureCollection', features: decodeTier(V, 'low') } });
+    const b1 = map.getLayer('fv-medium') ? 'fv-medium' : undefined; const b2 = map.getLayer('fv-medium-ln') ? 'fv-medium-ln' : undefined;
+    map.addLayer({ id: 'fv-low', type: 'fill', source: 'fvecl', minzoom: 12.5, paint: { 'fill-pattern': 'hatch-low', 'fill-opacity': ZI(12.5, 0, 13.5, 0.95) } }, b1);
+    map.addLayer({ id: 'fv-low-case', type: 'line', source: 'fvecl', minzoom: 12.5, layout: { 'line-join': 'round' }, paint: { 'line-color': '#1a1300', 'line-opacity': ZI(12.5, 0, 13.5, 0.85), 'line-width': ZI(13, 2.2, 17, 4) } }, b2);
+    map.addLayer({ id: 'fv-low-ln', type: 'line', source: 'fvecl', minzoom: 12.5, layout: { 'line-join': 'round' }, paint: { 'line-color': C.low, 'line-opacity': FV_LN_OP, 'line-width': FV_LN_W } }, b2);
+    applyLayers();
+  }
+
+  function mkEl(cls, label, title, onPick) {
+    const el = document.createElement('div'); el.className = cls; el.title = title; el.tabIndex = 0;
+    el.setAttribute('role', 'button'); el.setAttribute('aria-label', label);
+    el.addEventListener('click', (e) => { e.stopPropagation(); onPick(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onPick(); } });
+    return el;
+  }
+
+  // markers and popups sit above BOTH maps, so the before/after divider never cuts them
+  const mkLayer = $('#mk-layer');
+  // Main place names stored with the dashboard (OpenStreetMap). Used only when the online name layer cannot be reached.
+  const PLACES = [['Sardoba', 68.4111, 40.5434, 1], ['Shodlik', 68.5078, 40.5013, 1], ["Cho'lquvar", 68.3871, 40.393, 1], ['Nurlijol', 68.4236, 40.609], ['Gulzor', 68.269, 40.4323],
+    ['Nayman', 68.458, 40.5432], ['Barlos', 68.4999, 40.472], ['Uchtom', 68.4295, 40.4336], ['Andijon', 68.2416, 40.6109], ["Navro'z", 68.359, 40.5917], ["G'alaba", 68.3137, 40.4954],
+    ['Ittifoq', 68.4593, 40.5103], ["Farg'ona", 68.3291, 40.5806], ['Baliqchi', 68.5379, 40.56], ['Navbahor', 68.4802, 40.4126], ['Yangiariq', 68.4269, 40.4947], ['Mardonqishloq', 68.3956, 40.5697],
+    ['Yangiqishloq', 68.2605, 40.3543]];
+  let placeEls = null;
+  function localNames(on) {
+    if (on && !placeEls) placeEls = PLACES.map(([name, lon, lat, town]) => { const el = document.createElement('div'); el.className = 'pl hid' + (town ? ' town' : ''); el.textContent = name;
+      new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(map); mkLayer.appendChild(el); return el; });
+    if (placeEls) requestAnimationFrame(() => placeEls.forEach((el) => el.classList.toggle('hid', !on)));
+  }
   map.on('load', () => {
+    map.addImage('hatch-low', hatchImage());
+    map.addImage('dots-crop', dotsImage(), { pixelRatio: 2 });
     map.addSource('post', img('sar_post_vv.jpg'));
     map.addSource('change', img('sar_change_rgb.jpg'));
-    map.addSource('osm', { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19 });
-    map.addLayer({ id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' }, paint: { 'raster-saturation': -0.85, 'raster-brightness-max': 0.5, 'raster-contrast': 0.15 } });
-    map.addSource('sat', { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18 });
-    map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } });
-    map.addLayer({ id: 'post', type: 'raster', source: 'post', paint: { 'raster-fade-duration': 0 } });
-    map.addLayer({ id: 'change', type: 'raster', source: 'change', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } });
-    [['perm', 'permanent_water.png', 0.9], ['crop', 'exposed_cropland.png', 0.75], ['flood_low', 'flood_low.png', 0.8],
-     ['flood_medium', 'flood_medium.png', 0.8], ['flood_high', 'flood_high.png', 0.85], ['built', 'builtup.png', 0.9]].forEach(([id, f, o]) => {
-      map.addSource(id, img(f));
-      map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': o, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } });
+    // dark vector street map from OpenFreeMap (OpenMapTiles schema, OpenStreetMap data, no API key)
+    map.addSource('ofm', { type: 'vector', url: OFM_URL });
+    const vbIds = [];
+    const addVb = (l) => { l.layout = Object.assign({ visibility: 'none' }, l.layout || {}); if (l.type !== 'background') l.source = 'ofm'; else delete l.source; map.addLayer(l); vbIds.push(l.id); };
+    addVb({ id: 'vb-bg', type: 'background', source: undefined, paint: { 'background-color': '#0b111c' } });
+    addVb({ id: 'vb-landuse', type: 'fill', 'source-layer': 'landuse', filter: ['in', ['get', 'class'], ['literal', ['park', 'cemetery', 'pitch', 'playground', 'garden', 'grass', 'recreation_ground']]], paint: { 'fill-color': '#0f1d1b' } });
+    addVb({ id: 'vb-landres', type: 'fill', 'source-layer': 'landuse', filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]], paint: { 'fill-color': '#101826' } });
+    addVb({ id: 'vb-water', type: 'fill', 'source-layer': 'water', paint: { 'fill-color': '#0a2342' } });
+    addVb({ id: 'vb-waterway', type: 'line', 'source-layer': 'waterway', paint: { 'line-color': '#0a2342', 'line-width': ZI(8, 0.4, 14, 1.6, 17.5, 5) } });
+    addVb({ id: 'vb-bld', type: 'fill', 'source-layer': 'building', minzoom: 13, paint: { 'fill-color': '#1b2538', 'fill-outline-color': '#2c3a54' } });
+    const RC = [['track', 13, 0.3, 0.8, 3.5], ['service', 14, 0.3, 1, 5], ['minor', 12, 0.4, 2, 10], ['tertiary', 10, 0.5, 2.6, 13],
+      ['secondary', 9, 0.7, 3.2, 15], ['primary', 8, 0.9, 4, 18], ['trunk', 8, 1, 4.5, 20], ['motorway', 7, 1.2, 5, 22]];
+    const ROADCOL = { motorway: '#66789a', trunk: '#5b6c8c', primary: '#516080', secondary: '#46546f', tertiary: '#3e4b64', minor: '#36425a', service: '#2e394e', track: '#4a4638' };
+    RC.forEach(([c, mz, w0, w1, w2]) => {
+      const f = ['==', ['get', 'class'], c]; const lay = { 'line-cap': 'round', 'line-join': 'round' };
+      addVb({ id: 'vb-rc-' + c, type: 'line', 'source-layer': 'transportation', minzoom: mz, filter: f, layout: lay,
+        paint: { 'line-color': '#04070d', 'line-width': ZI(10, w0 + 0.6, 14, w1 + 1.4, 17.5, w2 + 3) } });
     });
+    RC.forEach(([c, mz, w0, w1, w2]) => {
+      addVb({ id: 'vb-rf-' + c, type: 'line', 'source-layer': 'transportation', minzoom: mz, filter: ['==', ['get', 'class'], c], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ROADCOL[c], 'line-width': ZI(10, w0, 14, w1, 17.5, w2), ...(c === 'track' ? { 'line-dasharray': [2, 1.5] } : {}) } });
+    });
+    // Simple view: clean light map from the same vector source (light grey land, white roads, pale blue water)
+    const slIds = [];
+    const addSl = (l) => { l.layout = Object.assign({ visibility: 'none' }, l.layout || {}); if (l.type !== 'background') l.source = 'ofm'; map.addLayer(l); slIds.push(l.id); };
+    addSl({ id: 'sl-bg', type: 'background', paint: { 'background-color': '#eceef1' } });
+    addSl({ id: 'sl-landres', type: 'fill', 'source-layer': 'landuse', filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]], paint: { 'fill-color': '#e2e5ea' } });
+    addSl({ id: 'sl-park', type: 'fill', 'source-layer': 'landuse', filter: ['in', ['get', 'class'], ['literal', ['park', 'cemetery', 'pitch', 'playground', 'garden', 'grass', 'recreation_ground']]], paint: { 'fill-color': '#dfe8dd' } });
+    addSl({ id: 'sl-water', type: 'fill', 'source-layer': 'water', paint: { 'fill-color': '#cfe0ee' } });
+    addSl({ id: 'sl-waterway', type: 'line', 'source-layer': 'waterway', paint: { 'line-color': '#cfe0ee', 'line-width': ZI(8, 0.5, 14, 1.8, 17.5, 5) } });
+    addSl({ id: 'sl-bld', type: 'fill', 'source-layer': 'building', minzoom: 13, paint: { 'fill-color': '#d9dce2', 'fill-outline-color': '#c6cad2' } });
+    RC.forEach(([c, mz, w0, w1, w2]) => addSl({ id: 'sl-rc-' + c, type: 'line', 'source-layer': 'transportation', minzoom: mz, filter: ['==', ['get', 'class'], c], layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#c9ced6', 'line-width': ZI(10, w0 + 0.8, 14, w1 + 1.6, 17.5, w2 + 3) } }));
+    RC.forEach(([c, mz, w0, w1, w2]) => addSl({ id: 'sl-rf-' + c, type: 'line', 'source-layer': 'transportation', minzoom: mz, filter: ['==', ['get', 'class'], c], layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': ZI(10, w0, 14, w1, 17.5, w2) } }));
+    window.__slIds = slIds;
+    // Esri World Imagery has real tiles down to z17 here (z18 returns the "not yet available" placeholder)
+    map.addSource('sat', { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, minzoom: 0, maxzoom: 17 });
+    map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } });
+    map.addLayer({ id: 'post', type: 'raster', source: 'post', paint: { 'raster-fade-duration': 0, 'raster-opacity': SAR_OP, 'raster-contrast': SAR_CON } });
+    map.addLayer({ id: 'change', type: 'raster', source: 'change', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-opacity': SAR_OP } });
+    addPerm(map);
+    [['flood_low', 'flood_low.png'], ['flood_medium', 'flood_medium.png'], ['flood_high', 'flood_high.png']].forEach(([id, f]) => {
+      map.addSource(id, img(f));
+      map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': FILL_OP, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } });
+    });
+    map.addSource('built', img('builtup.png'));
+    map.addLayer({ id: 'built', type: 'raster', source: 'built', paint: { 'raster-opacity': 0.45, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } });
+    addContext(map, 'perm', 0.22);
+    window.__vbIds = vbIds; window.__ovIds = ['ov-bld', 'ov-road'];
+    // vector flood extent (sharp when zoomed in); the PNG masks fade out between z12.5 and z13.5.
+    // Tiers are a gap-free coverage: neighbours share exactly the same border.
     map.addSource('aoi', { type: 'geojson', data: D.aoi });
-    map.addLayer({ id: 'aoi', type: 'line', source: 'aoi', paint: { 'line-color': '#fff', 'line-width': 1.5, 'line-dasharray': [3, 2] } });
     map.addSource('roads', { type: 'geojson', data: D.roads_context });
-    map.addLayer({ id: 'roads', type: 'line', source: 'roads', paint: { 'line-color': '#9aa4b5', 'line-opacity': 0.7, 'line-width': ['case', ['get', 'is_drivable'], 1.1, 0.5] } });
     map.addSource('roadsx', { type: 'geojson', data: D.roads_exposed });
-    map.addLayer({ id: 'roadsx-glow', type: 'line', source: 'roadsx', filter: ['get', 'is_drivable'], paint: { 'line-color': '#ff3d3d', 'line-width': 12, 'line-blur': 9, 'line-opacity': 0.55 } });
-    map.addLayer({ id: 'roadsx-case', type: 'line', source: 'roadsx', paint: { 'line-color': '#1a0000', 'line-width': ['case', ['get', 'is_drivable'], 4.5, 2.5] } });
-    map.addLayer({ id: 'roadsx', type: 'line', source: 'roadsx', paint: { 'line-color': ['case', ['get', 'is_drivable'], '#ff3d3d', '#ff9e6b'], 'line-width': ['case', ['get', 'is_drivable'], 2.6, 1.2] } });
+    const V = window.FLOODSCOPE_VEC;
+    if (fvData()) {
+      map.addSource('fvec', { type: 'geojson', data: fvData() });
+      [['medium', C.medium], ['high', C.high]].forEach(([tn, col]) =>
+        map.addLayer({ id: 'fv-' + tn, type: 'fill', source: 'fvec', filter: ['==', ['get', 't'], tn], minzoom: 12.5, paint: { 'fill-color': col, 'fill-opacity': FV_FILL, 'fill-antialias': false } }));
+      [['medium', C.medium], ['high', C.high]].forEach(([tn, col]) =>
+        map.addLayer({ id: 'fv-' + tn + '-ln', type: 'line', source: 'fvec', filter: ['==', ['get', 't'], tn], minzoom: 12.5, layout: { 'line-join': 'round' }, paint: { 'line-color': col, 'line-opacity': FV_LN_OP, 'line-width': FV_LN_W } }));
+      if (window.FLOODSCOPE_VEC_LOW) addLowVectors();
+      else if (V.low_url) { const s = document.createElement('script'); s.src = V.low_url; s.onload = addLowVectors; s.onerror = () => {}; document.body.appendChild(s); }
+    }
+    map.addLayer({ id: 'aoi', type: 'line', source: 'aoi', paint: AOI_PAINT });
+    // Simple view: the reported new water as ONE area, and the water that was already there in a clear blue
+    if (D.perm) map.addLayer({ id: 's-perm', type: 'fill', source: 'permv', layout: { visibility: 'none' }, paint: { 'fill-color': S_PERM, 'fill-opacity': 0.95 } });
+    if (fvData()) map.addLayer({ id: 's-flood', type: 'fill', source: 'fvec', layout: { visibility: 'none' }, paint: { 'fill-color': SPAL.light.f, 'fill-opacity': SPAL.light.op, 'fill-antialias': false } });
+    map.addLayer({ id: 's-aoi', type: 'line', source: 'aoi', layout: { visibility: 'none' }, paint: { 'line-color': SPAL.light.aoi, 'line-width': 1.2, 'line-dasharray': [3, 2] } });
+    map.addLayer({ id: 'roads-case', type: 'line', source: 'roads', layout: { 'line-join': 'round' }, paint: { 'line-color': '#05080f', 'line-opacity': 0.85, 'line-width': ZI(10, 2.6, 17, 4.6) } });
+    map.addLayer({ id: 'roads', type: 'line', source: 'roads', layout: { 'line-join': 'round' }, paint: { 'line-color': C.ctx, 'line-opacity': 0.95, 'line-width': ZI(10, 1, 17, 2) } });
+    const rl = { 'line-cap': 'butt', 'line-join': 'round' };
+    map.addLayer({ id: 'roadsx-glow', type: 'line', source: 'roadsx', filter: ['get', 'is_drivable'], layout: rl, paint: { 'line-color': C.road, 'line-width': ZI(11, 10, 17, 24), 'line-blur': ZI(11, 8, 17, 14), 'line-opacity': 0.45 } });
+    map.addLayer({ id: 'roadsx-case', type: 'line', source: 'roadsx', layout: rl, paint: { 'line-color': '#1a0500', 'line-width': ZI(11, ['case', ['get', 'is_drivable'], 4.5, 2.4], 17, ['case', ['get', 'is_drivable'], 12, 5]) } });
+    map.addLayer({ id: 'roadsx', type: 'line', source: 'roadsx', layout: rl, paint: { 'line-color': C.road, 'line-width': ZI(11, ['case', ['get', 'is_drivable'], 2.6, 1], 17, ['case', ['get', 'is_drivable'], 8, 2.6]) } });
+    // Simple view: drivable roads inside the reported water, one colour with a white casing (reads on every background)
+    const sRoad = ['all', ['get', 'is_drivable'], ['case', ['boolean', ['get', 'bridge'], false], ['==', ['get', 'bm'], 'baseline'], ['in', ['get', 'confidence'], ['literal', MODE_TIERS.baseline]]],
+      ['any', ['>=', ['zoom'], 14], ['>=', ['coalesce', ['get', 'run_b'], 999], 25]]];
+    map.addLayer({ id: 's-road-case', type: 'line', source: 'roadsx', filter: sRoad, layout: { ...rl, visibility: 'none' }, paint: { 'line-color': '#ffffff', 'line-width': ZI(9, 3.6, 11, 5, 17, 13) } });
+    map.addLayer({ id: 's-road', type: 'line', source: 'roadsx', filter: sRoad, layout: { ...rl, visibility: 'none' }, paint: { 'line-color': S_ROAD, 'line-width': ZI(9, 1.8, 11, 2.8, 17, 8.5) } });
 
-    // place and road names from OpenFreeMap vector tiles (OpenStreetMap data, no API key), drawn above the water
-    map.addSource('ofm', { type: 'vector', url: 'https://tiles.openfreemap.org/planet' });
-    const txt = { 'text-color': '#ffffff', 'text-halo-color': 'rgba(5,8,15,.92)', 'text-halo-width': 1.6 };
-    const nm = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
-    map.addLayer({ id: 'labels-road', type: 'symbol', source: 'ofm', 'source-layer': 'transportation_name', minzoom: 11,
-      filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]],
-      layout: { 'symbol-placement': 'line', 'text-field': ['coalesce', ['get', 'ref'], nm], 'text-font': ['Noto Sans Regular'], 'text-size': 11 }, paint: { ...txt, 'text-color': '#ffd9d9' } });
-    map.addLayer({ id: 'labels', type: 'symbol', source: 'ofm', 'source-layer': 'place',
-      filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet', 'suburb']]],
-      layout: { 'text-field': nm, 'text-font': ['Noto Sans Bold'], 'text-size': ['match', ['get', 'class'], 'city', 16, 'town', 14, 12], 'text-padding': 6 }, paint: txt });
+    addNames(map);
+    const dtxt = { 'text-color': '#1f2733', 'text-halo-color': 'rgba(255,255,255,.92)', 'text-halo-width': 1.6 };
+    map.addLayer({ id: 'sl-roadname', type: 'symbol', source: 'ofm', 'source-layer': 'transportation_name', minzoom: 11, filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
+      layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 350, 'text-field': ['coalesce', ['get', 'ref'], nm], 'text-font': ['Noto Sans Regular'], 'text-size': ZI(11, 12, 17, 14), 'text-offset': [0, 1.1], 'text-max-angle': 40, 'text-padding': 4 },
+      paint: { ...dtxt, 'text-color': '#566072' } });
+    map.addLayer({ id: 'sl-place', type: 'symbol', source: 'ofm', 'source-layer': 'place',
+      filter: ['all', ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet', 'suburb']]], ['within', D.aoi]],
+      layout: { visibility: 'none', 'text-field': nm, 'text-font': ['Noto Sans Bold'], 'text-size': ZI(8, ['match', ['get', 'class'], 'city', 15, 'town', 13, 12], 16, ['match', ['get', 'class'], 'city', 20, 'town', 18, 15]),
+        'text-variable-anchor': ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'], 'text-radial-offset': 0.5, 'text-justify': 'auto', 'text-padding': 6, 'text-max-width': 8 }, paint: dtxt });
+    map.addLayer({ id: 'vb-roadname', type: 'symbol', source: 'ofm', 'source-layer': 'transportation_name', minzoom: 12,
+      layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 300, 'text-offset': [0, 1.1], 'text-field': nm, 'text-font': ['Noto Sans Regular'], 'text-size': ZI(12, 12, 17, 13) }, paint: { ...txt, 'text-color': '#dfe6f3' } });
+    map.addLayer({ id: 'vb-waterlabel', type: 'symbol', source: 'ofm', 'source-layer': 'water_name', layout: { visibility: 'none', 'text-field': nm, 'text-font': ['Noto Sans Regular'], 'text-size': 12 }, paint: { ...txt, 'text-color': '#9cc0ff' } });
+    vbIds.push('vb-waterlabel');
+    addCollide(map);
     map.addSource('dev', { type: 'geojson', data: D.dev });
-    map.addLayer({ id: 'dev', type: 'circle', source: 'dev', layout: { visibility: 'none' }, paint: { 'circle-radius': 6, 'circle-color': '#fb7185', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+    map.addLayer({ id: 'dev', type: 'circle', source: 'dev', layout: { visibility: 'none' }, paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': C.ink, 'circle-stroke-width': 2 } });
     D.validation.features.forEach((f) => {
-      const p = f.properties; const c = CAT[p.category]; const el = document.createElement('div');
-      el.className = 'vm'; el.style.background = c.color; el.textContent = c.sym; el.title = p.point_id + ': ' + c.label;
-      el.addEventListener('click', (e) => { e.stopPropagation(); selectValidation(p.point_id, false); });
-      valMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map));
+      const p = f.properties; const c = CAT[p.category];
+      const el = mkEl('vm', `Check point ${p.point_id}: ${c.label}`, p.point_id + ': ' + c.label, () => selectValidation(p.point_id, false));
+      el.style.background = c.color; el.textContent = c.sym;
+      valMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map)); mkLayer.appendChild(el);
     });
     D.priority.features.forEach((f) => {
-      const p = f.properties; const el = document.createElement('div');
-      el.className = 'mk ' + p.confidence; el.textContent = p.priority_rank; el.title = p.location_id;
-      el.addEventListener('click', (e) => { e.stopPropagation(); selectPriority(p.location_id, false); });
-      markers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map));
+      const p = f.properties;
+      const el = mkEl('mk ' + p.confidence + (p.priority_rank <= 3 ? ' top g1' : p.priority_rank <= 8 ? ' g2' : ' g3'), `Place to check, rank ${p.priority_rank}: ${prioTitle(p)}`, `Rank ${p.priority_rank}: ${prioTitle(p)}`,
+        () => (simple() ? openPlace(p.location_id, true) : selectPriority(p.location_id, false)));
+      el.textContent = p.priority_rank; el.style.setProperty('--z', String(40 - p.priority_rank));
+      markers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map)); mkLayer.appendChild(el);
     });
 
     map.on('click', 'dev', (e) => { const p = e.features[0].properties;
-      popup([p.lon, p.lat], `<b>${esc(p.point_id)}</b> tuning point<br>label: ${esc(p.suggested_label)}<br>map: ${esc(p.model_output)} (${esc(p.map_tier)})<br>dVV ${p.d_vv_db} dB, dVH ${p.d_vh_db} dB`); });
-    map.on('click', 'roadsx', (e) => { const p = e.features[0].properties;
-      popup(e.lngLat, `<b>${esc(p.highway)}</b> ${esc(p.ref || '')} ${esc(p.name || '')}<br>${p.is_drivable ? 'Drivable road' : 'Track or service way (not counted as drivable)'}<br>${fmt(p.exposed_km, 2)} km of this piece is inside the mapped water (${esc(p.confidence)} confidence)<br><i>Potentially exposed. Not a confirmed closure.</i>`); });
+      popupAt([p.lon, p.lat], pp('Development point', esc(p.point_id), `Reference: ${esc(lbl(p.suggested_label))}<br>Our map: ${esc(lbl(p.model_output))}<br>Radar signal change: <span class="nw">${sg(p.d_vv_db)} dB</span>`, 'Used to set up the method, never to check it.'), null, 14); });
+    map.on('click', 'roadsx', (e) => { const f = e.features.find((x) => !x.properties.bridge); if (!f) return; const p = f.properties;
+      const name = [p.ref, p.name].filter((x) => x && x !== 'null').map(esc).join(', ');
+      popupAt(e.lngLat, pp(p.is_drivable ? 'Drivable road' : 'Track or service way (not counted as drivable)', `${esc(cap(p.highway))} road${name ? ': ' + name : ''}`,
+        `${fmt(p.exposed_km, 2)} km of this piece is inside the mapped water (${esc(p.confidence)} confidence).`, 'Potentially exposed. Not a confirmed closure.'),
+      roadDir(e.lngLat.lng, e.lngLat.lat, 60), 14); });
     ['dev', 'roadsx'].forEach((l) => { map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer')); map.on('mouseleave', l, () => (map.getCanvas().style.cursor = '')); });
+    if (window.FLOODSCOPE_CROP) addCrop();
+    setBase(base);
+    onZoom();
     applyLayers();
+    probe();
+    if (simple()) { setTimeout(ensureOutline, 60); if (INTRO_FIRST && !startIntro()) { document.body.classList.remove('intro'); sardoGreeted = true; tourShow('hi'); } }
   });
 
   pre.on('load', () => {
     pre.addSource('pre', img('sar_pre_vv.jpg'));
-    pre.addLayer({ id: 'pre', type: 'raster', source: 'pre', paint: { 'raster-fade-duration': 0 } });
+    pre.addLayer({ id: 'pre', type: 'raster', source: 'pre', paint: { 'raster-fade-duration': 0, 'raster-opacity': SAR_OP, 'raster-contrast': SAR_CON } });
+    pre.addSource('ofm', { type: 'vector', url: OFM_URL });
+    addPerm(pre);
+    addContext(pre, 'perm', 0.45);
+    // the later flood outline, so the before image has something to read against when zoomed in;
+    // added once the main map has settled, so it never delays the first picture
+    const addLater = () => { if (!fvData() || pre.getSource('fvec')) return;
+      pre.addSource('fvec', { type: 'geojson', data: fvData() });
+      ['medium', 'high'].forEach((tn) => pre.addLayer({ id: 'fv-later-' + tn, type: 'line', source: 'fvec', filter: ['==', ['get', 't'], tn], minzoom: 12.5, layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-opacity': ZI(12.5, 0, 13.5, 0.7), 'line-width': ZI(13, 1, 17, 1.6), 'line-dasharray': [2, 2] } }, 'aoi'));
+      applyLayers(); };
+    if (map.loaded()) setTimeout(addLater, 0); else map.once('idle', addLater);
     pre.addSource('aoi', { type: 'geojson', data: D.aoi });
-    pre.addLayer({ id: 'aoi', type: 'line', source: 'aoi', paint: { 'line-color': '#fff', 'line-width': 1.5, 'line-dasharray': [3, 2] } });
+    pre.addLayer({ id: 'aoi', type: 'line', source: 'aoi', paint: AOI_PAINT });
+    addNames(pre);
+    addCollide(pre);
     sync();
+    applyLayers();
   });
 
+  // ---- popups: placed beside the feature, never on top of it -------------------
   let pop;
-  function flyOpts(lon, lat, zoom) { const w = wrap.clientWidth; const on = $('#swipe').checked;
-    return { center: [lon, lat], zoom, speed: 1.4, offset: [on ? Math.max(0, (frac - 0.5) * w + 0.13 * w) : 0, 0] }; }
-  function popup(lngLat, html) { if (pop) pop.remove(); pop = new maplibregl.Popup({ offset: 16, anchor: 'left', maxWidth: '260px' }).setLngLat(lngLat).setHTML(html).addTo(map); }
+  const pp = (kicker, title, body, note) => `<div class="pp"><div class="pp-k">${kicker}</div><div class="pp-t">${title}</div>${body ? `<div class="pp-b">${body}</div>` : ''}${note ? `<div class="pp-n">${note}</div>` : ''}</div>`;
+  const swipeOn = () => $('#swipe').checked && isRadar();
+  const wrap = $('#mapwrap'); const divider = $('#divider'); let frac = 0.5;
+  // zoom buttons and scale bar move up into the map frame, so place markers can never sit on top of them
+  (() => { const cc = map.getContainer().querySelector('.maplibregl-control-container'); if (cc) wrap.appendChild(cc); })();
+  function flyOpts(lon, lat, zoom) { const w = wrap.clientWidth; const on = swipeOn();
+    return { center: [lon, lat], zoom, speed: 1.4, curve: 1.35, offset: [on ? Math.max(0, (frac - 0.5) * w + 0.13 * w) : 0, 0] }; }
+  // direction (screen x right, y down) of the exposed road nearest to a point, or null
+  function roadDir(lon, lat, maxM) {
+    const k = Math.cos(lat * Math.PI / 180); let best = Infinity, dir = null; let bestD = Infinity, dirD = null; let drv = false;
+    const seg = (a, b) => { const ax = (a[0] - lon) * k, ay = a[1] - lat, dx = (b[0] - a[0]) * k, dy = b[1] - a[1]; const L = dx * dx + dy * dy; if (!L) return;
+      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)); const px = ax + t * dx, py = ay + t * dy; const d = px * px + py * py;
+      const n = Math.sqrt(L);
+      if (d < best) { best = d; dir = [dx / n, -dy / n]; }
+      if (drv && d < bestD) { bestD = d; dirD = [dx / n, -dy / n]; } };
+    D.roads_exposed.features.forEach((f) => { const g = f.geometry; if (!g || f.properties.bridge) return; drv = !!f.properties.is_drivable;
+      const ls = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+      ls.forEach((c) => { for (let i = 1; i < c.length; i++) seg(c[i - 1], c[i]); }); });
+    if (dirD && Math.sqrt(bestD) * 111320 <= maxM) return dirD;   // the drivable road is what the popup talks about
+    return Math.sqrt(best) * 111320 <= maxM ? dir : null;
+  }
+  const ANCH = [['bottom', 0, -1], ['left', 1, 0], ['right', -1, 0], ['top', 0, 1], ['bottom-left', 0.71, -0.71], ['bottom-right', -0.71, -0.71], ['top-left', 0.71, 0.71], ['top-right', -0.71, 0.71]];
+  function pickAnchor(dir, pt, R) {
+    const w = wrap.clientWidth, h = wrap.clientHeight, PW = 290, PH = 170;
+    let best = 'bottom', bs = -1e9;
+    ANCH.forEach(([name, vx, vy], i) => {
+      let s = dir ? 1 - Math.abs(dir[0] * vx + dir[1] * vy) : (i === 0 ? 1 : 0.5);
+      const x0 = vx > 0 ? pt.x + R : vx < 0 ? pt.x - R - PW : pt.x - PW / 2;
+      const y0 = vy > 0 ? pt.y + R : vy < 0 ? pt.y - R - PH : pt.y - PH / 2;
+      if (x0 < 8) s -= 2; if (x0 + PW > w - 8) s -= 2; if (y0 < 50) s -= 2; if (y0 + PH > h - 60) s -= 2; else if (y0 + PH > $('#legend').offsetTop - 8) s -= 0.6;
+      s -= i * 0.001;
+      if (s > bs) { bs = s; best = name; }
+    });
+    return best;
+  }
+  function popupAt(lngLat, html, dir, R, pt) {
+    if (pop) pop.remove();
+    const r = R || 16; const d = r * 0.71;
+    const offset = { bottom: [0, -r], top: [0, r], left: [r, 0], right: [-r, 0], 'bottom-left': [d, -d], 'bottom-right': [-d, -d], 'top-left': [d, d], 'top-right': [-d, d] };
+    const anchor = pickAnchor(dir, pt || map.project(lngLat), r + 8);
+    pop = new maplibregl.Popup({ offset, anchor, maxWidth: '280px', focusAfterOpen: false }).setLngLat(lngLat).setHTML(html).addTo(map);
+    wrap.appendChild(pop.getElement());
+  }
 
   // ---- swipe -------------------------------------------------------------
-  const wrap = $('#mapwrap'); const divider = $('#divider'); let frac = 0.5;
   function setSwipe(f) {
     frac = Math.max(0, Math.min(1, f));
-    const on = $('#swipe').checked; const x = on ? frac : 0;
+    const on = swipeOn(); const x = on ? frac : 0; const W = wrap.clientWidth;
     divider.style.left = (x * 100) + '%'; divider.style.display = on ? '' : 'none';
+    divider.setAttribute('aria-valuenow', String(Math.round(frac * 100)));
+    divider.setAttribute('aria-valuetext', `${Math.round(frac * 100)}% of the map shows the radar image before the breach`);
     $('#map-pre').style.clipPath = `inset(0 ${(1 - x) * 100}% 0 0)`;
-    $('#tag-pre').style.display = on && x > 0.12 ? '' : 'none';
+    // tags are pinned to the outer top corners; a tag steps aside before the divider can reach it
+    const tp = $('#tag-pre'); const tq = $('#tag-post'); tp.style.display = ''; tq.style.display = '';
+    const rq = W - tq.offsetLeft;   // distance from the right edge of the map to the left edge of the After tag
+    tp.style.display = on && x * W > tp.offsetLeft + tp.offsetWidth + 14 ? '' : 'none';
+    tq.style.display = !on || (1 - x) * W > rq + 14 ? '' : 'none';
+    const hint = !isRadar() ? 'Works on the Radar and Change backgrounds only.' : $('#swipe').checked ? 'Drag the handle on the map, or use the arrow keys.' : 'Off. The map shows the view after the breach only.';
+    $('#swipe-hint').textContent = hint; $('#swipe-row').title = hint;
   }
   let drag = false;
-  divider.addEventListener('pointerdown', (e) => { drag = true; divider.setPointerCapture(e.pointerId); });
+  divider.addEventListener('pointerdown', (e) => { drag = true; divider.setPointerCapture(e.pointerId); cancelAnimationFrame(swipeAnim); });
   divider.addEventListener('pointermove', (e) => { if (drag) { const r = wrap.getBoundingClientRect(); setSwipe((e.clientX - r.left) / r.width); } });
   divider.addEventListener('pointerup', () => { drag = false; });
-  $('#swipe').addEventListener('change', () => setSwipe(frac));
-  setSwipe(0.5);
+  divider.addEventListener('pointercancel', () => { drag = false; });
+  divider.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 0.1 : 0.02; let f = null;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') f = frac - step; else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') f = frac + step;
+    else if (e.key === 'Home') f = 0; else if (e.key === 'End') f = 1;
+    if (f !== null) { e.preventDefault(); cancelAnimationFrame(swipeAnim); setSwipe(f); }
+  });
+  $('#swipe').addEventListener('change', () => { setSwipe(frac); renderLegend(); });
+  window.addEventListener('resize', () => setSwipe(frac));
 
   // ---- left panel --------------------------------------------------------
   function renderMode() {
-    const m = D.metrics[mode]; const lo = D.metrics.conservative; const hi = D.metrics.liberal;
-    const set = (k, key, d) => { $('#k-' + k).textContent = fmt(m[key], d);
-      $('#r-' + k).textContent = mode === 'baseline' ? `range ${fmt(lo[key], d)} to ${fmt(hi[key], d)}` : `reported: ${fmt(D.metrics.baseline[key], d)}`; };
-    set('flood', 'flood_ha', 0); set('crop', 'cropland_ha', 0); set('driv', 'drivable_km', 1); set('all', 'all_roads_km', 1);
+    const m = D.metrics[mode]; const lo = D.metrics.conservative; const hi = D.metrics.liberal; const rep = D.metrics.baseline;
+    const set = (k, key, d, long) => { $('#k-' + k).textContent = fmt(m[key], d);
+      $('#r-' + k).textContent = mode === 'baseline' ? (long ? `range ${fmt(lo[key], d)} to ${fmt(hi[key], d)}` : `${fmt(lo[key], d)} – ${fmt(hi[key], d)}`) : `reported ${fmt(rep[key], d)}`;
+      $('#r-' + k).title = mode === 'baseline' ? 'Lower bound to upper bound' : 'The reported estimate'; };
+    set('flood', 'flood_ha', 0, true); set('crop', 'cropland_ha', 0); set('driv', 'drivable_km', 1); set('all', 'all_roads_km', 1);
     $('#mode-note').textContent = MODE_NOTE[mode];
     const rows = D.roads_by_class[mode].filter((r) => r.mapped_km > 0);
-    let h = '<tr><th>road class</th><th>km in water</th><th>km mapped</th><th>%</th></tr>'; let sd = 0, sa = 0;
+    let h = '<tr><th>Road type</th><th>km in water</th><th>km mapped</th><th>%</th></tr>'; let sd = 0, sa = 0;
     rows.forEach((r) => { sa += r.exposed_km; if (r.is_drivable) sd += r.exposed_km;
       h += `<tr class="${r.is_drivable ? '' : 'nd'}"><td>${esc(r.highway)}${r.is_drivable ? '' : ' *'}</td><td>${fmt(r.exposed_km, 2)}</td><td>${fmt(r.mapped_km, 1)}</td><td>${fmt(r.exposed_share_pct, 1)}</td></tr>`; });
-    h += `<tr class="sum"><td>Drivable total</td><td>${fmt(sd, 2)}</td><td></td><td></td></tr><tr class="sum"><td>All classes</td><td>${fmt(sa, 2)}</td><td></td><td></td></tr>`;
-    $('#roads-table').innerHTML = h + '<caption class="hint" style="caption-side:bottom;text-align:left">* not counted as drivable. Only the length inside the water is counted, not the whole road.</caption>';
-    document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+    h += `<tr class="sum"><td>Drivable total</td><td>${fmt(sd, 2)}</td><td></td><td></td></tr><tr class="sum"><td>All types</td><td>${fmt(sa, 2)}</td><td></td><td></td></tr>`;
+    $('#roads-table').innerHTML = h + '<caption class="hint">* not counted as drivable. Road types follow OpenStreetMap. Only the length inside the water is counted, not the whole road.</caption>';
+    $$('#mode button').forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     applyLayers();
   }
-  document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; renderMode(); }));
+  $$('#mode button').forEach((b) => b.addEventListener('click', () => { clearTimeout(modeTimer); modeTimer = null; mode = b.dataset.mode; renderMode(); }));
 
   function setBase(k) {
-    document.querySelectorAll('#base button').forEach((x) => x.classList.toggle('on', x.dataset.base === k));
-    vis('post', k === 'post'); vis('change', k === 'change'); vis('osm', k === 'osm'); vis('sat', k === 'sat');
+    if ((k === 'sat' && net.sat === false) || (k === 'osm' && net.ofm === false)) { toast(`${BASE_NAME[k]} needs internet. Showing Radar instead.`); k = 'post'; }
+    $$('#base button').forEach((x) => { const on = x.dataset.base === k; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+    base = k;
+    showBase();
+    $('#swipe').disabled = !isRadar();
+    $('#swipe-row').classList.toggle('off', !isRadar());
+    setSwipe(frac);
+    applyLayers();
+    onZoom();
     $('#tag-post').innerHTML = POST_TAG[k];
+    updLoading();
   }
-  document.querySelectorAll('#base button').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base)));
+  // the background that is really drawn: the Expert choice, or the Simple choice (light | sat | radar)
+  function showBase() {
+    const k = effBase(); if (!map.getLayer('post')) return;
+    vis('post', k === 'post'); vis('change', k === 'change'); vis('sat', k === 'sat');
+    (window.__vbIds || []).forEach((id) => vis(id, k === 'osm'));
+    (window.__slIds || []).forEach((id) => vis(id, k === 'light'));
+    (window.__ovIds || []).forEach((id) => vis(id, !simple() && isRadar()));
+    $$('#sbase button').forEach((x) => { const on = x.dataset.sbase === sBase; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+  }
+  function setSBase(k) {
+    if ((k === 'sat' && net.sat === false) || (k === 'light' && net.ofm === false)) { toast(`${k === 'sat' ? 'Satellite' : 'The light map'} needs internet. Showing Radar instead.`); k = 'radar'; }
+    sBase = k; showBase(); applyLayers(); updLoading();
+  }
+  $$('#sbase button').forEach((b) => b.addEventListener('click', () => setSBase(b.dataset.sbase)));
+  $$('#base button').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base)));
   $('#tag-post').innerHTML = POST_TAG.post;
 
-  const chk = (l) => `<label class="chk"><input type="checkbox" data-layer="${l.id}" ${l.on ? 'checked' : ''}><span class="sw" style="background:${l.color}"></span>${esc(l.name)}</label>`;
+  const chk = (l) => `<label class="chk"><input type="checkbox" data-layer="${l.id}" ${l.on ? 'checked' : ''}>${l.sw}<span>${esc(l.name)}</span></label>`;
   $('#layers').innerHTML = LAYERS.filter((l) => !l.more).map(chk).join('');
   $('#layers-more').innerHTML = LAYERS.filter((l) => l.more).map(chk).join('');
-  document.querySelectorAll('#layers input, #layers-more input').forEach((c) => c.addEventListener('change', () => { state[c.dataset.layer] = c.checked; applyLayers(); }));
+  $$('#layers input, #layers-more input').forEach((c) => c.addEventListener('change', () => { state[c.dataset.layer] = c.checked; if (c.dataset.layer === 'val') valAuto = false; applyLayers(); }));
 
   const P = D.provenance; const T = P.thresholds;
   $('#prov').innerHTML = [
-    ['Sensor', 'Copernicus Sentinel-1A radar (C-band, VV + VH), 10 m'],
+    ['Sensor', 'Copernicus Sentinel-1A radar satellite, 10 m pixels'],
     ['Before', '23 Apr 2020, 01:30 UTC'], ['After', '5 May 2020, 01:30 UTC (breach: 1 May)'],
-    ['Areas, lengths', 'computed in ' + P.analysis_crs + ' (UTM 42N), inside the ' + fmt(P.pilot_area_ha) + ' ha pilot boundary'],
-    ['Status', 'Preliminary, radar-derived. Not field-verified.'],
+    ['Measured', 'inside the ' + fmt(P.pilot_area_ha) + ' ha analysis area, on a metric map grid'],
+    ['Status', 'Preliminary, from radar. Not checked in the field.'],
   ].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#prov-tech').innerHTML = `C-band radar, two polarisations (VV and VH). Areas and lengths are computed in ${esc(P.analysis_crs)} (UTM zone 42N).`;
+  const sg = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + fmt(Math.abs(x), 1);
+  const lbl = (s) => String(s).replace(/_/g, '-');
+  const haF = (v) => fmt(v, v < 10 ? 1 : 0);
+  const nw = (num, unit) => `<span class="nw">${num}&nbsp;${unit}</span>`;
 
   // ---- priority ----------------------------------------------------------
   const prio = D.priority.features.map((f) => f.properties);
-  $('#prio-list').innerHTML = prio.map((p) => {
-    const parts = [['#ff3d3d', 0.35 * p.score_road], ['#beff3c', 0.30 * p.score_cropland], ['#ff40a0', 0.25 * p.score_settlement], ['#ffc107', 0.10 * p.score_audit]];
-    const unc = p.confidence === 'uncertain'; const chips = [];
-    if (unc && p.uncertain_tier_ha >= 1) chips.push(`${fmt(p.uncertain_tier_ha)} ha weak evidence`);
-    if (!unc && p.exposed_all_roads_km > 0) chips.push(`${fmt(p.exposed_all_roads_km, 1)} km roads`);
-    if (!unc && p.flooded_cropland_ha >= 1) chips.push(`${fmt(p.flooded_cropland_ha)} ha cropland`);
-    if (!unc && p.builtup_near_flood_ha >= 0.1) chips.push(`${fmt(p.builtup_near_flood_ha, 1)} ha built-up nearby`);
-    const head = String(p.priority_reason).split('; ')[unc && String(p.priority_reason).split('; ').length > 1 ? 1 : 0];
-    const h1 = head.replace(' inside the mapped flood footprint', ' in the water').replace(' inside the mapped uncertain zone', ' in the weak-evidence zone').replace(/ \(not counted in flood totals\)/, '');
-    return `<div class="card" data-id="${p.location_id}"><div class="top"><span class="rank ${p.confidence}">${p.priority_rank}</span>
-      <b class="head">${esc(h1.charAt(0).toUpperCase() + h1.slice(1))}</b></div>
-      <div class="chips"><span class="pill ${p.confidence}">${unc ? 'needs field check' : p.confidence + ' confidence'}</span>${chips.map((c) => `<span class="chip">${c}</span>`).join('')}</div>
-      <div class="bars" title="Share of the score from road / cropland / settlement / audit">${parts.map(([c, v]) => `<span style="width:${v * 100}%;background:${c}"></span>`).join('')}</div>
-      <div class="why">${esc(p.priority_reason)}.<br><span class="dim">${p.location_id} &middot; score ${fmt(p.priority_score, 2)} &middot; ${p.lat.toFixed(5)} N, ${p.lon.toFixed(5)} E</span></div></div>`;
-  }).join('');
-  document.querySelectorAll('#prio-list .card').forEach((c) => c.addEventListener('click', () => selectPriority(c.dataset.id, true)));
+  function prioTitle(p) {
+    const parts = String(p.priority_reason).split('; '); const unc = p.confidence === 'uncertain';
+    const head = parts[unc && parts.length > 1 ? 1 : 0];
+    return cap(head.replace(' inside the mapped flood footprint', ' in the water').replace(' inside the mapped uncertain zone', ' in the weak-evidence zone').replace(' within 200 m of the uncertain zone', ' near the weak-evidence zone').replace(/ \(not counted in flood totals\)/, ''));
+  }
+  const BAR = [['road', 0.35, 'score_road'], ['crop', 0.30, 'score_cropland'], ['built', 0.25, 'score_settlement'], ['weak', 0.10, 'score_audit']];
+  const card = (p) => {
+    const unc = p.confidence === 'uncertain'; const bits = []; const rows = [];
+    if (unc && p.uncertain_tier_ha >= 1) bits.push(`${nw(fmt(p.uncertain_tier_ha), 'ha')} weak evidence`);
+    if (!unc && p.exposed_all_roads_km > 0) bits.push(`${nw(fmt(p.exposed_all_roads_km, 1), 'km')} roads`);
+    if (!unc && p.flooded_cropland_ha >= 1) bits.push(`${nw(fmt(p.flooded_cropland_ha), 'ha')} cropland`);
+    if (!unc && p.builtup_near_flood_ha >= 0.1) bits.push(`${nw(fmt(p.builtup_near_flood_ha, 1), 'ha')} built-up nearby`);
+    // three tidy rows: road, cropland, settlement (plus the weak-evidence area where that is the reason)
+    if (unc) rows.push(['Weak evidence', `${nw(haF(p.uncertain_tier_ha), 'ha')} with weak radar evidence, not counted in the totals`]);
+    rows.push(['Road', p.exposed_all_roads_km > 0 ? `${nw(fmt(p.exposed_all_roads_km, 2), 'km')} of road in the mapped water, ${p.exposed_drivable_km > 0 ? nw(fmt(p.exposed_drivable_km, 2), 'km') + ' of it drivable' : 'none of it drivable'}` : 'No mapped road in the mapped water']);
+    rows.push(['Cropland', p.flooded_cropland_ha >= 0.05 ? `${nw(haF(p.flooded_cropland_ha), 'ha')} of cropland in the mapped water` : 'No cropland in the mapped water']);
+    rows.push(['Settlement', p.builtup_near_flood_ha >= 0.05 ? `${nw(fmt(p.builtup_near_flood_ha, 1), 'ha')} of built-up land within ${nw('200', 'm')} of the water` : 'No built-up land within ' + nw('200', 'm') + ' of the water']);
+    const conf = unc ? 'Needs a field check' : cap(p.confidence) + ' confidence';
+    return `<div class="card${p.priority_rank <= 3 ? ' top' : ''}" data-id="${p.location_id}" tabindex="0" role="button" aria-pressed="false" aria-label="Rank ${p.priority_rank}: ${esc(prioTitle(p))}">
+      <span class="rank ${p.confidence}">${p.priority_rank}</span>
+      <div class="body"><div class="head">${esc(prioTitle(p))}</div>
+      <div class="meta"><span class="nw"><i class="cd ${p.confidence}"></i><b>${conf}</b></span>${bits.map((b) => `<span class="nw">${b}</span>`).join('')}</div>
+      <div class="bars" title="Share of the score from road, cropland, settlement and weak evidence">${BAR.map(([c, w, k]) => (w * p[k] > 0.004 ? `<span class="b-${c}" style="width:${w * p[k] * 100}%"></span>` : '')).join('')}</div>
+      <div class="why"><dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <div class="foot"><span class="nw">${p.location_id}</span><span class="nw">score ${fmt(p.priority_score, 2)}</span><span class="nw">${p.lat.toFixed(5)}&nbsp;N, ${p.lon.toFixed(5)}&nbsp;E</span></div>
+      <div class="foot">Potentially exposed. Not confirmed damage or closure.</div></div></div></div>`;
+  };
+  (() => {
+    const top = prio.filter((p) => p.priority_rank <= 3); const unc = prio.filter((p) => p.priority_rank > 3 && p.confidence === 'uncertain');
+    const rest = prio.filter((p) => p.priority_rank > 3 && p.confidence !== 'uncertain');
+    const grp = (t, n, list) => (list.length ? `<div class="grp">${t}<span>${n}</span></div>` + list.map(card).join('') : '');
+    $('#prio-list').innerHTML = grp('Check first', 'highest scores', top) + grp('Then', `ranks ${rest.length ? rest[0].priority_rank + ' to ' + rest[rest.length - 1].priority_rank : ''}`, rest)
+      + grp('Weak evidence', 'a field visit would settle it', unc);
+  })();
+  const onKey = (fn) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
+  $$('#prio-list .card').forEach((c) => { c.addEventListener('click', () => selectPriority(c.dataset.id, true)); c.addEventListener('keydown', onKey(() => selectPriority(c.dataset.id, true))); });
+
+  function markSel(kind, id) {   // one selection at a time, across both lists and both marker sets
+    $$('#prio-list .card').forEach((c) => { const s = kind === 'prio' && c.dataset.id === id; c.classList.toggle('sel', s); c.setAttribute('aria-pressed', String(s)); });
+    $$('#val-list .row').forEach((r) => { const s = kind === 'val' && r.dataset.id === id; r.classList.toggle('sel', s); r.setAttribute('aria-pressed', String(s)); });
+    markers.forEach((m, i) => m.getElement().classList.toggle('sel', kind === 'prio' && prio[i].location_id === id));
+    valMarkers.forEach((m, i) => m.getElement().classList.toggle('sel', kind === 'val' && vals[i].point_id === id));
+  }
 
   function selectPriority(id, fly) {
     const p = prio.find((x) => x.location_id === id); if (!p) return;
+    if (simple()) { openPlace(id, true); return; }   // Simple view: the place opens in the side drawer
+    clearTransient();
     showTab('priority');
-    document.querySelectorAll('#prio-list .card').forEach((c) => { const s = c.dataset.id === id; c.classList.toggle('sel', s); if (s && !fly) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-    if (fly) map.flyTo(flyOpts(p.lon, p.lat, 13.6));
-    markers.forEach((m, i) => m.getElement().classList.toggle('sel', prio[i].location_id === id));
-    popup([p.lon, p.lat], `<b>Check ${p.priority_rank} of ${prio.length}</b> &middot; ${p.location_id}<br>${esc(String(p.priority_reason).split('; ')[0].replace(' inside the mapped flood footprint', ' in the water'))}<br><i>Potentially exposed. Not confirmed damage or closure.</i>`);
+    if (!state.prio) { state.prio = true; applyLayers(); }
+    markSel('prio', id);
+    const cardEl = document.querySelector(`#prio-list .card[data-id="${id}"]`); if (cardEl) cardEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    let pt;
+    if (fly) { const o = flyOpts(p.lon, p.lat, 13.6); map.flyTo(o); pt = { x: wrap.clientWidth / 2 + o.offset[0], y: wrap.clientHeight / 2 }; }
+    popupAt([p.lon, p.lat], pp(`Place to check &middot; rank ${p.priority_rank} of ${prio.length}`, esc(prioTitle(p)),
+      `${p.confidence === 'uncertain' ? 'Weak radar evidence: needs a field check' : cap(p.confidence) + ' confidence'} &middot; ${esc(p.location_id)}`,
+      'Potentially exposed. Not confirmed damage or closure.'), roadDir(p.lon, p.lat, 500), 26, pt);
   }
 
   // ---- validation --------------------------------------------------------
   const vals = D.validation.features.map((f) => f.properties);
   const vc = D.validation_counts; const total = Object.values(vc).reduce((a, b) => a + b, 0);
-  const agree = vc.correctly_detected_flooding + vc.correctly_non_flooded; const clear = total - vc.uncertain_case;
-  $('#val-counts').innerHTML = `<div class="verdict"><b>${agree} of ${clear}</b> points with a clear reference agree with the map.
-    <span>${vc.missed_flooding} missed, ${vc.false_positive} false alarm, ${vc.uncertain_case} where the reference itself is unsure.</span></div>`
-    + '<div class="counts">' + Object.entries(CAT).map(([k, c]) => `<div><b><i style="background:${c.color}">${c.sym}</i>${vc[k]}</b><span>${c.short}</span></div>`).join('')
+  const vsym = (c) => `<i class="vsym" style="background:${c.color}">${c.sym}</i>`;
+  $('#val-counts').innerHTML = `<div class="verdict"><b>${total} points checked</b>Every result is shown.
+    <span>${vc.correctly_detected_flooding} water agreed, ${vc.correctly_non_flooded} dry agreed, ${vc.missed_flooding} missed, ${vc.false_positive} false alarm, ${vc.uncertain_case} where the reference itself is unsure.</span></div>`
+    + '<div class="counts">' + Object.entries(CAT).map(([k, c]) => `<div title="${esc(c.label)}"><b>${vsym(c)}${vc[k]}</b><span>${c.short}</span></div>`).join('')
     + `</div><p class="hint">All ${total} points are reported in 5 separate groups: ${Object.keys(CAT).map((k) => vc[k]).join(' + ')} = ${total}.</p>`;
-  $('#val-list').innerHTML = vals.map((v) => `<div class="row" data-id="${v.point_id}"><i style="background:${CAT[v.category].color}">${CAT[v.category].sym}</i><b>${v.point_id}</b><span class="dim">${CAT[v.category].short}</span><span class="r" title="Change in VV radar signal, dB">${v.d_vv_db > 0 ? '+' : ''}${fmt(v.d_vv_db, 1)} dB</span></div>`).join('');
-  document.querySelectorAll('#val-list .row').forEach((r) => r.addEventListener('click', () => selectValidation(r.dataset.id, true)));
+  $('#val-list').innerHTML = '<div class="grp">All check points<span>radar signal change</span></div>' + vals.map((v) => `<div class="row" data-id="${v.point_id}" tabindex="0" role="button" aria-pressed="false">${vsym(CAT[v.category])}<b>${v.point_id}</b><span class="dim">${CAT[v.category].short}</span><span class="r" title="Change in the radar signal between the two images, in decibels (main channel)">${sg(v.d_vv_db)} dB</span></div>`).join('');
+  $$('#val-list .row').forEach((r) => { r.addEventListener('click', () => selectValidation(r.dataset.id, true)); r.addEventListener('keydown', onKey(() => selectValidation(r.dataset.id, true))); });
+  const VAL_EMPTY = '<div class="empty">Select a point in the list or on the map to see its radar evidence.</div>';
+  $('#val-detail').innerHTML = VAL_EMPTY;
+  const LANDCOVER = { 10: 'tree cover', 20: 'shrubland', 30: 'grassland', 40: 'cropland', 50: 'built-up', 60: 'bare or sparse vegetation', 80: 'permanent water', 90: 'wetland' };
 
   function dbChart(v) {
-    const W = 330, H = 150, L = 34, R = 8, top = 12, bot = 26, lo = -28, hi = 0;
+    const W = 320, H = 192, L = 34, R = 8, top = 16, bot = 50, lo = -28, hi = 0;
     const y = (d) => top + (H - top - bot) * (hi - Math.max(lo, Math.min(hi, d))) / (hi - lo);
-    const bars = [['VV before', v.vv_pre_db, '#ffd166'], ['VV after', v.vv_post_db, '#00e5ff'], ['VH before', v.vh_pre_db, '#ffd166'], ['VH after', v.vh_post_db, '#00e5ff']];
-    const bw = (W - L - R) / bars.length;
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Backscatter before and after">`;
-    for (let d = 0; d >= lo; d -= 7) s += `<line x1="${L}" x2="${W - R}" y1="${y(d)}" y2="${y(d)}" stroke="#243049"/><text x="${L - 5}" y="${y(d) + 3}" fill="#8b97ad" font-size="9" text-anchor="end">${d}</text>`;
-    bars.forEach(([n, d, c], i) => { const x = L + i * bw + 8; const yy = y(d);
-      s += `<rect x="${x}" y="${y(hi)}" width="${bw - 16}" height="${yy - y(hi)}" fill="${c}" opacity=".85" rx="2"/><text x="${x + (bw - 16) / 2}" y="${yy + 11}" fill="#e6ebf5" font-size="10" text-anchor="middle">${fmt(d, 1)}</text><text x="${x + (bw - 16) / 2}" y="${H - 6}" fill="#8b97ad" font-size="10" text-anchor="middle">${n}</text>`; });
+    const bars = [['before', v.vv_pre_db, '#7f8ba3'], ['after', v.vv_post_db, '#eef2fa'], ['before', v.vh_pre_db, '#7f8ba3'], ['after', v.vh_post_db, '#eef2fa']];
+    const bw = (W - L - R) / bars.length; const bx = (i) => L + i * bw + 10; const cx = (i) => bx(i) + (bw - 20) / 2;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Radar signal before and after, in decibels, for both channels" font-family="inherit">`;
+    for (let d = 0; d >= lo; d -= 7) s += `<line x1="${L}" x2="${W - R}" y1="${y(d)}" y2="${y(d)}" stroke="#26324a"/><text x="${L - 6}" y="${y(d) + 4}" fill="#97a3ba" font-size="13" text-anchor="end">${d}</text>`;
+    bars.forEach(([, d, c], i) => { s += `<rect x="${bx(i)}" y="${y(hi)}" width="${bw - 20}" height="${y(d) - y(hi)}" fill="${c}" rx="2"/>`; });
+    // open-water level: drawn before the values, which sit on their own background, so it never strikes through a number
     const yt = y(T.vv_post_open_water_db);
-    s += `<line x1="${L}" x2="${L + 2 * bw}" y1="${yt}" y2="${yt}" stroke="#ef4444" stroke-dasharray="4 3"/>`;
-    return s + '<text x="2" y="9" fill="#8b97ad" font-size="9">dB</text></svg>';
+    s += `<line x1="${L}" x2="${L + 2 * bw}" y1="${yt}" y2="${yt}" stroke="#161f31" stroke-width="4"/><line x1="${L}" x2="${L + 2 * bw}" y1="${yt}" y2="${yt}" stroke="#b3a6ff" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    bars.forEach(([n, d], i) => { const ly = Math.min(y(d) + 5, H - bot - 21);
+      s += `<rect x="${cx(i) - 23}" y="${ly}" width="46" height="19" rx="4" fill="#0f1624" stroke="#34425f"/><text x="${cx(i)}" y="${ly + 14}" fill="#eef2fa" font-size="13" font-weight="600" text-anchor="middle">${sg(d)}</text>`
+        + `<text x="${cx(i)}" y="${H - bot + 17}" fill="#97a3ba" font-size="13" text-anchor="middle">${n}</text>`; });
+    [['Main channel', 0], ['Second channel', 2]].forEach(([n, i]) => { const x0 = bx(i), x1 = bx(i + 1) + bw - 20;
+      s += `<line x1="${x0}" x2="${x1}" y1="${H - bot + 25}" y2="${H - bot + 25}" stroke="#34425f"/><text x="${(x0 + x1) / 2}" y="${H - 7}" fill="#c5cedf" font-size="13" text-anchor="middle">${n}</text>`; });
+    return s + '<text x="0" y="11" fill="#97a3ba" font-size="13">dB</text></svg>';
   }
 
   function selectValidation(id, fly) {
     const v = vals.find((x) => x.point_id === id); if (!v) return;
+    if (simple()) setView('expert', false);   // check points are Expert detail
+    clearTransient();
     showTab('validation'); const c = CAT[v.category];
-    document.querySelectorAll('#val-list .row').forEach((r) => r.classList.toggle('sel', r.dataset.id === id));
-    const sg = (x) => (x > 0 ? '+' : '') + fmt(x, 1);
+    markSel('val', id);
     const tierTxt = { high: 'high confidence', medium: 'medium confidence', uncertain: 'weak evidence, not counted', none: 'not mapped as water' }[v.map_tier] || v.map_tier;
-    $('#val-detail').innerHTML = `<div class="box"><h4>${v.point_id} <span style="color:${c.color}">${c.label}</span></h4>
-      <div>Optical reference, 4 May: <b>${esc(String(v.suggested_label).replace('_', '-'))}</b><br>Our radar map, 5 May: <b>${esc(String(v.model_output).replace('_', '-'))}</b>
-      <span class="pill ${v.confidence === 'n/a' ? 'na' : v.confidence}">${esc(tierTxt)}</span></div>
-      <div class="dim" style="margin-top:8px">Radar signal before (yellow) and after (cyan). New water makes it drop by more than 3 dB. Dashed line: open-water level for VV (${T.vv_post_open_water_db} dB).</div>
+    const lc = LANDCOVER[v.worldcover_class];
+    $('#val-detail').innerHTML = `<div class="box"><h4>${vsym(c)}${v.point_id}<span>${c.label}</span></h4>
+      <dl class="kv"><dt>Optical reference, 4 May</dt><dd><b>${esc(lbl(v.suggested_label))}</b></dd>
+      <dt>Our radar map, 5 May</dt><dd><b>${esc(lbl(v.model_output))}</b> <span class="pill ${v.confidence === 'n/a' ? 'na' : v.confidence}">${esc(tierTxt)}</span></dd>
+      <dt>Radar signal change</dt><dd><span class="nw"><b>${sg(v.d_vv_db)} dB</b> main channel,</span> <span class="nw"><b>${sg(v.d_vh_db)} dB</b> second channel</span></dd>
+      ${lc ? `<dt>Land cover</dt><dd>${cap(lc)}</dd>` : ''}</dl>
       ${dbChart(v)}
-      <div>Change: <b>VV ${sg(v.d_vv_db)} dB</b>, <b>VH ${sg(v.d_vh_db)} dB</b></div>
-      <p style="margin:8px 0 0"><b>Likely explanation.</b> ${esc((String(v.notes).replace(/^.*?: /, '')).replace(/^./, (ch) => ch.toUpperCase()))}</p>
-      <div class="dim" style="margin-top:6px;font-size:11.5px">Optical water index (MNDWI) ${fmt(v.s2_pre_mndwi, 2)} &rarr; ${fmt(v.s2_post_mndwi, 2)} &middot; land cover class ${v.worldcover_class}</div></div>`;
+      <div class="note">Radar signal before (grey) and after (white). New water makes it drop by more than 3 dB. Dashed line: the level of open water on the main channel.</div>
+      <p><b>Likely explanation.</b> ${esc((String(v.notes).replace(/^.*?: /, '')).replace(/^./, (ch) => ch.toUpperCase()))}</p>
+      <details class="tech"><summary>Technical detail</summary><p>Main channel = VV polarisation, second channel = VH. Open-water level for VV after the breach: ${T.vv_post_open_water_db} dB.
+      Optical water index (MNDWI) ${fmt(v.s2_pre_mndwi, 2)} &rarr; ${fmt(v.s2_post_mndwi, 2)}. Land cover: ESA WorldCover class ${v.worldcover_class}.</p></details></div>`;
     $('#tab-validation').scrollTop = 0;
-    if (fly) map.flyTo(flyOpts(v.lon, v.lat, 14));
-    valMarkers.forEach((m, i) => m.getElement().classList.toggle('sel', vals[i].point_id === id));
+    let pt;
+    if (fly) { const o = flyOpts(v.lon, v.lat, 14); map.flyTo(o); pt = { x: wrap.clientWidth / 2 + o.offset[0], y: wrap.clientHeight / 2 }; }
+    popupAt([v.lon, v.lat], pp(`Check point &middot; ${esc(v.point_id)}`, c.label, `Radar signal change: <span class="nw">${sg(v.d_vv_db)} dB</span>`, 'Full evidence is in the panel on the right.'), null, 20, pt);
   }
 
   // ---- method + export ---------------------------------------------------
+  const tech = (t) => `<details class="tech"><summary>Technical detail</summary><p>${t}</p></details>`;
   $('#method').innerHTML = `
-    <h4>How the flood boundary was identified</h4>
+    <h4>How the new water was found</h4>
     <ol>
-      <li><b>Speckle filter.</b> Lee ${T.lee_window_px}x${T.lee_window_px} filter in linear power on all four Sentinel-1A bands (VV, VH, pre, post).</li>
-      <li><b>Directional change.</b> <code>d = post - pre</code> in dB. Only a <b>decrease</b> counts. Smooth open water reflects the radar pulse away from the sensor, so new water turns dark.</li>
-      <li><b>Permanent water removed.</b> <code>permanent_water_mask == 1</code> is excluded. The drained reservoir margin got <b>brighter</b>, so a directional rule cannot count it as flooding. An absolute difference would.</li>
-      <li><b>Three confidence tiers</b> instead of one binary answer:
-        <ul><li><span class="pill high">high</span> dVV &lt; ${T.d_vv_strong_db} and dVH &lt; ${T.d_vh_strong_db} and VV post &lt; ${T.vv_post_open_water_db} dB</li>
-        <li><span class="pill medium">medium</span> one polarisation dropped and the surface is dark (Otsu split of the post scene: VV &lt; ${T.vv_post_dark_otsu_db} or VH &lt; ${T.vh_post_dark_otsu_db} dB)</li>
-        <li><span class="pill uncertain">uncertain</span> weak or non-dark evidence. Shown, never counted in totals.</li></ul></li>
-      <li><b>Clean-up.</b> Patches below ${T.min_patch_ha} ha removed, enclosed holes up to ${T.max_hole_ha} ha filled.</li>
-      <li><b>Exposure in EPSG:32642.</b> Cropland by pixel count, roads by length <b>clipped</b> to the footprint.</li>
+      <li><b>Clean the radar images.</b> Radar images are grainy. The grain is smoothed first, so that single pixels do not decide the result.
+        ${tech(`Lee speckle filter, ${T.lee_window_px}x${T.lee_window_px} pixel window, in linear power, on all four Sentinel-1A bands (VV and VH polarisation, before and after).`)}</li>
+      <li><b>Look for places that turned dark.</b> Smooth open water reflects the radar pulse away from the satellite, so new water looks dark. Only a <b>drop</b> in the signal counts.
+        ${tech('Change <code>d = after - before</code> in decibels, for each polarisation (dVV, dVH). The rule is directional: an absolute difference is not used.')}</li>
+      <li><b>Leave out water that was already there.</b> Canals, ponds and the reservoir are removed. The edge of the drained reservoir got <b>brighter</b>, not darker, so it cannot be counted as flooding.
+        ${tech('<code>permanent_water_mask == 1</code> is excluded (EC JRC Global Surface Water). The reservoir drawdown margin has a positive change and fails the directional rule.')}</li>
+      <li><b>Grade the evidence in three levels</b> instead of one yes or no answer.
+        <ul><li><span class="pill high">High confidence</span> both radar channels dropped and the surface is as dark as open water.</li>
+        <li><span class="pill medium">Medium confidence</span> one channel dropped and the surface is dark.</li>
+        <li><span class="pill uncertain">Weak evidence</span> a drop that is weak, or on a surface that is not dark. Shown on the map, never counted in the totals.</li></ul>
+        ${tech(`High: dVV &lt; ${T.d_vv_strong_db} dB and dVH &lt; ${T.d_vh_strong_db} dB and VV after &lt; ${T.vv_post_open_water_db} dB. Medium: one polarisation dropped and the surface is dark by an Otsu split of the after image (VV &lt; ${T.vv_post_dark_otsu_db} dB or VH &lt; ${T.vh_post_dark_otsu_db} dB). Weak evidence: the remaining decreases.`)}</li>
+      <li><b>Tidy up.</b> Very small specks are removed and small holes inside the water are filled.
+        ${tech(`Patches below ${T.min_patch_ha} ha removed, enclosed holes up to ${T.max_hole_ha} ha filled.`)}</li>
+      <li><b>Measure what the water touches.</b> Cropland is counted by area. Roads are counted only for the length that lies inside the water.
+        ${tech(`All areas and lengths are computed in ${esc(P.analysis_crs)} (UTM zone 42N). Cropland: pixel count of ESA WorldCover 2020 class 40 inside the flood mask. Roads: OpenStreetMap lines clipped to the flood footprint. Places to check are scored on a grid of 1 km cells.`)}</li>
     </ol>
-    <h4>How thresholds were chosen</h4>
-    <p>From SAR physics, label-free Otsu statistics and the <b>10 development points only</b>. The 36 validation points were looked at once, after parameters were frozen.</p>
-    <h4>Known limitations</h4>
+    <h4>How the settings were chosen</h4>
+    <p>From how radar behaves over water, from the images themselves, and from <b>10 development points</b> only. The 36 check points were looked at once, after every setting was fixed.</p>
+    ${tech('Thresholds come from SAR backscatter physics, label-free Otsu statistics of the after scene, and the 10 development points. No threshold was adjusted on the 36 check points.')}
+    <h4>Known limits</h4>
     <ul>
-      <li>36 points describe the sample, not area-wide accuracy.</li>
-      <li>Optical reference is 4 May, SAR is 5 May: water may have spread or receded in that day.</li>
-      <li>5 May is four days after the breach, not necessarily the peak extent everywhere.</li>
-      <li>Missed flooding is likely under emergent crops and near buildings (double bounce) and on wind-roughened water.</li>
-      <li>False detections are possible on flood-irrigated or freshly smoothed wet fields.</li>
-      <li>OSM roads postdate May 2020, so road totals are indicative.</li>
-      <li>No DEM or HAND filter is applied. The plain is flat, so radar shadow is not expected.</li>
+      <li>The 36 check points describe that sample, not the accuracy of the whole map.</li>
+      <li>The optical reference is from 4 May and the radar image from 5 May: water may have spread or drained in that day.</li>
+      <li>5 May is four days after the breach, not necessarily the largest extent everywhere.</li>
+      <li>Water can be missed under standing crops, next to buildings and where wind roughens the surface.</li>
+      <li>Freshly irrigated or smoothed wet fields can be mistaken for flood water.</li>
+      <li>The road map is newer than May 2020, so road figures are indicative.</li>
+      <li>No terrain model is used. The plain is flat, so radar shadow is not expected.</li>
+      <li>On the map, water outlines are smoothed and gaps under 60 m between exposed road pieces are joined, so the picture is easier to read. Numbers always come from the unsmoothed analysis.</li>
     </ul>
-    <h4>Field verification with Galileo</h4>
-    <p>Uzbekistan is outside the EGNOS footprint. The exported field pack asks inspectors to record a Galileo HAS-corrected, OSNMA-authenticated position with every photo.</p>`;
+    ${tech('Misses are expected under emergent vegetation and from double bounce near buildings. No DEM or HAND (height above nearest drainage) filter is applied.')}
+    <h4>Checking in the field</h4>
+    <p>The download includes a checklist for field teams: one photo and one satellite position for each place to check.</p>
+    ${tech('Uzbekistan is outside the EGNOS footprint. The field pack asks inspectors to record a Galileo HAS-corrected, OSNMA-authenticated position with every photo.')}`;
 
   const dl = ([f, d]) => `<a class="dl" href="../outputs/${f}" download>${d}<small>${f}</small></a>`;
   $('#exports').innerHTML = '<h3>For the response team</h3>' + [
     ['priority_locations.csv', 'The 15 places to check, with coordinates'],
-    ['field_verification_pack_galileo.geojson', 'Field checklist for Galileo HAS / OSNMA receivers'],
-    ['summary_metrics.csv', 'The four headline numbers and the sample check'],
-  ].map(dl).join('') + '<h3 class="gap">Map layers for GIS (EPSG:32642)</h3>' + [
+    ['field_verification_pack_galileo.geojson', 'Field checklist with satellite positioning'],
+    ['summary_metrics.csv', 'The four headline numbers and the 36 check points'],
+  ].map(dl).join('') + '<h3>Map layers for GIS software</h3>' + [
     ['new_flood_extent.gpkg', 'New water polygons with confidence'],
-    ['exposed_roads.gpkg', 'Road pieces inside the water'],
-    ['exposed_cropland.tif', 'Cropland inside the water (raster)'],
-  ].map(dl).join('') + '<h3 class="gap">Tables and audit trail</h3>' + [
-    ['exposed_roads_by_class.csv', 'Road km by class'],
+    ['exposed_roads.gpkg', 'Road pieces in the water'],
+    ['exposed_cropland.tif', 'Cropland in the water (raster)'],
+  ].map(dl).join('') + '<h3>Tables and run record</h3>' + [
+    ['exposed_roads_by_class.csv', 'Road km by road type'],
     ['validation_results.csv', 'All 36 check points, one row each'],
     ['priority_locations.geojson', 'The 15 places as GeoJSON'],
     ['sensitivity_metrics.csv', 'Lower bound, reported and upper bound'],
-    ['run_provenance.json', 'Scenes, thresholds and all parameters'],
+    ['run_provenance.json', 'Images, settings and all parameters'],
   ].map(dl).join('');
 
   // ---- tabs + toolbar ----------------------------------------------------
-  function showTab(t) {
-    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + t));
-    if (t === 'validation' && !state.val) { state.val = true; applyLayers(); }  // points appear when you ask about trust
+  function showTab(t, keepLayers) {
+    $$('.tabs button').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    $$('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + t));
+    const changed = curTab !== t; curTab = t;
+    if (t === 'validation' && !state.val && !keepLayers) { state.val = true; valAuto = true; applyLayers(); }  // points appear when you ask about trust
+    else if (t !== 'validation' && valAuto) { valAuto = false; state.val = false; if (pop && $('#val-list .row.sel')) { pop.remove(); pop = null; } applyLayers(); }  // and leave with the tab
+    else if (changed) renderLegend();
   }
-  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  $$('.tabs button').forEach((b, i, all) => {
+    b.addEventListener('click', () => showTab(b.dataset.tab));
+    b.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
+      e.preventDefault(); const n = all[(i + d + all.length) % all.length]; showTab(n.dataset.tab); n.focus(); });
+  });
+  showTab('priority');
+
+  // ---- one place that clears transient things; Reset restores the full initial state ------
+  let swipeAnim; let modeTimer = null;
+  function clearTransient() {   // popups, running animations and timers
+    if (pop) { pop.remove(); pop = null; }
+    cancelAnimationFrame(swipeAnim);
+    if (modeTimer) { clearTimeout(modeTimer); modeTimer = null; if (mode !== 'baseline') { mode = 'baseline'; renderMode(); } }
+  }
+  function clearSelection() {
+    clearTransient();
+    markSel(null, null);
+    $('#val-detail').innerHTML = VAL_EMPTY;
+    $('#export-msg').textContent = '';
+    $$('#steps button').forEach((x) => { x.classList.remove('on'); x.removeAttribute('aria-current'); });
+  }
   $('#btn-home').addEventListener('click', () => {
-    if (pop) pop.remove(); valMarkers.concat(markers).forEach((m) => m.getElement().classList.remove('sel')); mode = 'baseline'; setBase('post'); $('#swipe').checked = true; setSwipe(0.5);
-    renderMode(); map.fitBounds(bounds, { padding: { top: 24, bottom: 62, left: 20, right: 20 } });
+    clearSelection();
+    chip('toast', null);
+    mode = 'baseline'; valAuto = false; setTip(false);
+    LAYERS.forEach((l) => { state[l.id] = l.on; });
+    $('#swipe').checked = true; frac = 0.5;
+    endIntro(true); tourShow('off'); closeHow(); closeDrawer(true); sBase = net.ofm === false ? 'radar' : 'light';
+    setBase('post');
+    renderMode();
+    showTab('priority', true);
+    $$('details').forEach((d) => { d.open = false; });
+    setLegend(true);
+    ['#left', '#tab-priority', '#tab-validation', '#tab-method', '#tab-export'].forEach((s) => { $(s).scrollTop = 0; });
+    map.stop();
+    map.fitBounds(bounds, fit());
   });
 
   // ---- one-click export + guided five-step flow -----------------------------
@@ -357,26 +956,274 @@
     const csv = cols.join(',') + NL + prio.map((p) => cols.map((c) => q(p[c])).join(',')).join(NL) + NL;
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = 'priority_locations.csv'; document.body.appendChild(a); a.click(); a.remove();
-    $('#export-msg').textContent = `Saved ${prio.length} places with coordinates in EPSG:4326. Same file as outputs/priority_locations.csv.`;
+    $('#export-msg').textContent = `Saved ${prio.length} places with latitude and longitude. Same file as outputs/priority_locations.csv.`;
   }
   $('#btn-export').addEventListener('click', exportCsv);
 
-  let swipeAnim;
   const STEPS = {
-    1: () => { showTab('priority'); if (pop) pop.remove(); $('#swipe').checked = true; map.fitBounds(bounds, { padding: { top: 24, bottom: 62, left: 20, right: 20 } });
-      const t0 = performance.now(); cancelAnimationFrame(swipeAnim);
+    1: () => { markSel(null, null); showTab('priority', true); if (!isRadar()) setBase('post'); $('#swipe').checked = true; setSwipe(0.5); map.fitBounds(bounds, fit());
+      const t0 = performance.now();
       const tick = (t) => { const k = Math.min(1, (t - t0) / 3600); setSwipe(0.5 + 0.32 * Math.sin(k * 2 * Math.PI)); if (k < 1) swipeAnim = requestAnimationFrame(tick); };
       swipeAnim = requestAnimationFrame(tick); },
-    2: () => { let i = 0; const seq = ['conservative', 'liberal', 'baseline'];
-      const next = () => { mode = seq[i++]; renderMode(); if (i < seq.length) setTimeout(next, 1400); }; next(); },
+    2: () => { markSel(null, null); let i = 0; const seq = ['conservative', 'liberal', 'baseline'];
+      const next = () => { mode = seq[i++]; modeTimer = i < seq.length ? setTimeout(next, 1400) : null; renderMode(); }; next(); },
     3: () => selectPriority(prio[0].location_id, true),
     4: () => { const fp = vals.find((v) => v.category === 'false_positive') || vals[0]; selectValidation(fp.point_id, true); },
-    5: () => { showTab('priority'); exportCsv(); },
+    5: () => { markSel(null, null); showTab('priority', true); exportCsv(); $('#tab-priority').scrollTop = 0; },
   };
-  document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('#steps button').forEach((x) => x.classList.toggle('on', x === b)); STEPS[b.dataset.step]();
+  $$('#steps button').forEach((b) => b.addEventListener('click', () => {
+    clearTransient();
+    $$('#steps button').forEach((x) => { x.classList.toggle('on', x === b); if (x === b) x.setAttribute('aria-current', 'step'); else x.removeAttribute('aria-current'); });
+    STEPS[b.dataset.step]();
   }));
 
+  // the "what does this mean" note opens inline, below the row, so it never covers the numbers it explains
+  function setTip(open) { $('#cap-tip').classList.toggle('open', open); $('#cap-info').setAttribute('aria-expanded', String(open)); }
+  $('#cap-info').addEventListener('click', () => setTip(!$('#cap-tip').classList.contains('open')));
+
+  // ======================= Simple view ==========================================
+  // Same data as the Expert panels (window.FLOODSCOPE), fewer words. Nothing here changes a number.
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dt = (s) => { const a = String(s).split('-'); return `${+a[2]} ${MON[+a[1] - 1]} ${a[0]}`; };
+  const PRE_D = dt(P.pre_date); const POST_D = dt(P.post_date);
+  const MB = D.metrics.baseline; const MLO = D.metrics.conservative; const MHI = D.metrics.liberal;
+  $('#s-k-flood').textContent = fmt(MB.flood_ha); $('#s-k-crop').textContent = fmt(MB.cropland_ha);
+  $('#s-k-driv').textContent = fmt(MB.drivable_km, 1); $('#s-k-prio').textContent = String(prio.length);
+  const grpOf = (r) => (r <= 3 ? 1 : r <= 8 ? 2 : 3);
+  const GNAME = { 1: 'Check first', 2: 'Check next', 3: 'Check after that' };
+  const CONF = { high: ['High confidence', 'both radar signals dropped clearly.'], medium: ['Medium confidence', 'one radar signal dropped clearly.'],
+    uncertain: ['Low confidence', 'the radar signal dropped only a little. Needs a field check.'] };
+  // plain title and one-sentence reason for a place, from the same fields the Expert card uses
+  function sInfo(p) {
+    const m = /([\d.]+) km of (\w+) road(?: \(([^,)]+))?/.exec(p.priority_reason) || []; const cls = m[2];
+    const major = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(cls);
+    const road = major ? `${cls} road${m[3] ? ' ' + m[3] : ''}` : cls === 'residential' ? 'residential street' : cls === 'service' ? 'service road' : cls ? 'local road' : '';
+    const crop = p.flooded_cropland_ha; const built = p.builtup_near_flood_ha; let title; let why;
+    if (p.confidence === 'uncertain') {
+      title = major ? `Possible water near ${road}` : /built-up/.test(p.priority_reason) ? 'Possible water near a settlement' : 'Possible water on farmland';
+      why = `The radar shows only a weak sign of water over ${haF(p.uncertain_tier_ha)} ha here, so it is not counted as flooded until someone checks.`;
+    } else if (!road) {
+      title = 'Cropland in the water'; why = `The mapped water covers ${haF(crop)} ha of cropland here.`;
+    } else {
+      title = cap(road) + (!major && crop >= 20 ? ' and cropland' : '') + ' in the water';
+      why = `The mapped water covers ${fmt(+m[1], 2)} km of this road` + (crop >= 1 ? ` and ${haF(crop)} ha of cropland` : '') + (built >= 0.1 ? `, with ${fmt(built, 1)} ha of built-up land within 200 m` : '') + '.';
+    }
+    return { title, why };
+  }
+  const coordTxt = (p) => `${p.lat.toFixed(5)} N, ${p.lon.toFixed(5)} E`;
+
+  // ---- side drawer: the list of places, or one place -----------------------------
+  const drawer = $('#s-drawer'); const dBody = $('#s-drawer-body'); let placeId = null; let lastFocus = null;
+  const selPin = (id) => markers.forEach((m, i) => m.getElement().classList.toggle('sel', !!id && prio[i].location_id === id));
+  function openDrawer(html) {
+    if (!drawer.classList.contains('open')) lastFocus = document.activeElement;
+    dBody.innerHTML = html; dBody.scrollTop = 0;
+    drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); document.body.classList.add('drawer-open');
+    $('#s-close').focus({ preventScroll: true });
+  }
+  function closeDrawer(noFocus) {
+    if (!drawer.classList.contains('open')) return;
+    drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); document.body.classList.remove('drawer-open');
+    $('#s-card-list').setAttribute('aria-expanded', 'false');
+    if (simple()) selPin(null);
+    placeId = null;
+    if (!noFocus && lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
+    lastFocus = null;
+  }
+  function openList() {
+    placeId = null; selPin(null);
+    openDrawer(`<h2 class="s-h">Places to check first</h2><p class="s-p">${prio.length} places, ranked by what the mapped water touches: roads, cropland and homes. Choose one to go there.</p>`
+      + [1, 2, 3].map((g) => `<div class="s-grp">${GNAME[g]}</div>` + prio.filter((p) => grpOf(p.priority_rank) === g).map((p) =>
+        `<button type="button" class="s-row" data-place="${p.location_id}"><span class="s-pin g${g}">${p.priority_rank}</span><span>${esc(sInfo(p).title)}</span></button>`).join('')).join(''));
+    $('#s-card-list').setAttribute('aria-expanded', 'true');
+  }
+  function openPlace(id, fly) {
+    const p = prio.find((x) => x.location_id === id); if (!p) return;
+    if (!simple()) { selectPriority(id, fly); return; }
+    endIntro(true);
+    const i = sInfo(p); const g = grpOf(p.priority_rank); const c = CONF[p.confidence] || CONF.medium;
+    const fact = (ic, v, t) => `<li><i aria-hidden="true">${ic}</i><b>${v}</b><span>${t}</span></li>`;
+    openDrawer(`<button type="button" class="s-link s-back" data-act="list">&lsaquo; All ${prio.length} places</button>
+      <div class="s-rank"><span class="s-pin big g${g}">${p.priority_rank}</span><span><b>${GNAME[g]}</b>Place ${p.priority_rank} of ${prio.length}</span></div>
+      <h2 class="s-h">${esc(i.title)}</h2>
+      <p class="s-p">${esc(i.why)}</p>
+      <ul class="s-facts">${fact('&#9644;', fmt(p.exposed_drivable_km, 2) + ' km', 'of drivable road in the water')}${fact('&#9638;', haF(p.flooded_cropland_ha) + ' ha', 'of cropland in the water')}${fact('&#8962;', fmt(p.builtup_near_flood_ha, 1) + ' ha', 'of built-up land within 200 m')}</ul>
+      <div class="s-conf ${p.confidence}"><b>${c[0]}:</b> ${c[1]}</div>
+      <dl class="s-meta"><dt>Coordinates</dt><dd><span>${coordTxt(p)}</span><button type="button" class="s-copy" data-act="copy" data-copy="${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}">Copy</button></dd>
+      <dt>Images</dt><dd>Before: ${PRE_D} &middot; After: ${POST_D}</dd></dl>
+      <button type="button" class="primary" data-act="expert">See the radar evidence (Expert view)</button>
+      <p class="s-foot">Potentially exposed is not confirmed damage or closure.</p>`);
+    placeId = id; selPin(id); $('#s-card-list').setAttribute('aria-expanded', 'false');
+    if (fly !== false) map.flyTo({ center: [p.lon, p.lat], zoom: 13.2, speed: 1.2, curve: 1.4, offset: [wrap.clientWidth > 900 ? -30 : 0, 0] });
+  }
+  function copyText(text, done) {
+    const ok = () => done(true);
+    const old = () => { try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const r = document.execCommand('copy'); ta.remove(); done(r); } catch (err) { done(false); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
+  }
+  dBody.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.place) openPlace(b.dataset.place, true);
+    else if (b.dataset.act === 'list') openList();
+    else if (b.dataset.act === 'copy') copyText(b.dataset.copy, (r) => { b.textContent = r ? 'Copied' : 'Select and copy'; setTimeout(() => { b.textContent = 'Copy'; }, 1600); });
+    else if (b.dataset.act === 'expert') setView('expert');
+  });
+  $('#s-close').addEventListener('click', () => closeDrawer());
+  $('#s-card-list').addEventListener('click', () => { if (drawer.classList.contains('open') && !placeId) closeDrawer(); else openList(); });
+
+  // ---- "How do we know?" -------------------------------------------------------
+  function closeHow() { $('#s-how').hidden = true; $('#s-how-btn').setAttribute('aria-expanded', 'false'); }
+  $('#s-how-btn').addEventListener('click', (e) => { e.stopPropagation(); const open = $('#s-how').hidden; $('#s-how').hidden = !open; $('#s-how-btn').setAttribute('aria-expanded', String(open)); });
+  $('#s-how-expert').addEventListener('click', () => setView('expert', false));
+  document.addEventListener('click', (e) => { if (!$('#s-how').hidden && !e.target.closest('#s-how')) closeHow(); });
+
+  // ---- view switch -------------------------------------------------------------
+  function setView(v, carry) {
+    v = v === 'expert' ? 'expert' : 'simple';
+    const syncBtn = () => $$('#view button').forEach((b) => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    if (v === view) { syncBtn(); return; }
+    const sel = carry === false ? null : (typeof carry === 'string' ? carry : placeId);   // a place open in Simple stays selected in Expert
+    endIntro(true); stopPulse(); tourShow('off'); closeHow(); closeDrawer(true); clearSelection(); chip('toast', null);
+    view = v; document.body.classList.toggle('v-simple', v === 'simple'); document.body.classList.toggle('v-expert', v === 'expert');
+    syncBtn();
+    try { const u = new URL(location.href); u.searchParams.set('view', v); history.replaceState(null, '', u); } catch (err) { /* file:// or sandboxed: the switch still works */ }
+    map.resize(); pre.resize();
+    showBase(); setSwipe(frac); applyLayers(); onZoom(); updLoading();
+    if (v === 'simple') ensureOutline(); else sync();
+    if (v === 'expert' && sel) selectPriority(sel, true);
+    else { map.stop(); map.fitBounds(bounds, { ...fit(), duration: 0 }); }
+    if (v === 'expert') sync();
+  }
+  $$('#view button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  $$('#view button').forEach((b) => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+
+  // ---- short pulses that point at a layer (guide only) ---------------------------
+  let pulseT = []; let pulseRest = [];
+  function stopPulse() { pulseT.forEach(clearTimeout); pulseT = [];
+    if (simple() && !introOn) pulseRest.forEach(([id, prop, rest]) => { if (map.getLayer(id)) map.setPaintProperty(id, prop, rest()); });
+    pulseRest = []; $('#s-cards').classList.remove('hl'); }
+  function pulse(id, prop, hot, rest, n) {
+    if (!map.getLayer(id) || RM) return; pulseRest.push([id, prop, rest]);
+    for (let i = 0; i < n * 2; i++) pulseT.push(setTimeout(() => { if (simple() && !introOn && map.getLayer(id)) map.setPaintProperty(id, prop, i % 2 ? rest() : hot); }, 300 + i * 480));
+  }
+  const goHome = () => { map.stop(); map.fitBounds(bounds, { ...fit(), duration: RM ? 0 : 900 }); };
+
+  // ---- Sardo, the guide: a scripted four-step tour (fixed text and live numbers) --------------
+  const bubble = $('#sardo-bubble'); let tourAt = 'off';
+  const VC = D.validation_counts; const vOk = VC.correctly_detected_flooding + VC.correctly_non_flooded; const vBad = VC.false_positive + VC.missed_flooding;
+  const vAll = Object.values(VC).reduce((a, b) => a + b, 0);
+  const TOUR = [
+    ['Where is the water?', `The blue area is land that was dry on ${PRE_D.replace(/ \d{4}$/, '')} and under water on ${POST_D.replace(/ \d{4}$/, '')}.`,
+      () => { closeDrawer(true); goHome(); pulse('s-flood', 'fill-opacity', 0.22, () => SPAL[sBase].op, 3); }],
+    ['What is in the water?', `About ${fmt(MB.flood_ha)} hectares, including ${fmt(MB.cropland_ha)} hectares of farmland and ${fmt(MB.drivable_km, 1)} km of roads people drive on.`,
+      () => { closeDrawer(true); goHome(); $('#s-cards').classList.add('hl'); pulse('s-road-case', 'line-color', '#FFEB3B', () => '#ffffff', 4); }],
+    ['Where should teams go first?', `We ranked ${prio.length} places. Red pins first: this one is a main road inside the water.`,
+      () => openPlace(prio[0].location_id, true)],
+    ['How sure are we?', `We checked ${vAll} points against a second satellite: ${vOk} matched, ${vBad} did not, ${VC.uncertain_case} were unclear. Experts can see every detail in Expert view.`,
+      () => { closeDrawer(true); goHome(); }],
+  ];
+  function tourShow(at) {
+    stopPulse(); tourAt = at; let h = '';
+    if (at === 'hi') h = `<div class="g-k">Guide</div><p class="g-p">Hi, I'm Sardo. I can walk you through this flood map in four steps.</p>
+      <div class="g-btns"><button type="button" class="primary" data-g="1">Show me</button><button type="button" class="tb-btn" data-g="off">Not now</button></div>`;
+    else if (at === 'end') h = `<div class="g-k">Guide</div><p class="g-p">That is the whole map. Shall I put it into words for your team?</p>
+      <div class="g-btns"><button type="button" class="primary" data-g="brief">Write the briefing</button><button type="button" class="tb-btn" data-g="off">Close</button></div>`;
+    else if (at !== 'off') { const s = TOUR[at - 1];
+      h = `<div class="g-k"><span>Guide &middot; step ${at} of ${TOUR.length}</span><span class="g-dots" aria-hidden="true">${TOUR.map((x, i) => `<i class="${i + 1 === at ? 'on' : ''}"></i>`).join('')}</span></div>
+      <h2 class="g-t">${s[0]}</h2><p class="g-p">${esc(s[1])}</p>
+      <div class="g-btns"><button type="button" class="tb-btn" data-g="${at - 1 || 'hi'}">Back</button><button type="button" class="primary" data-g="${at < TOUR.length ? at + 1 : 'end'}">${at < TOUR.length ? 'Next' : 'Done'}</button><button type="button" class="tb-btn g-x" data-g="off">Close</button></div>`; }
+    bubble.innerHTML = h; bubble.hidden = at === 'off'; $('#sardo-btn').setAttribute('aria-expanded', String(at !== 'off'));
+    if (typeof at === 'number') TOUR[at - 1][2]();
+  }
+  bubble.addEventListener('click', (e) => { const b = e.target.closest('button[data-g]'); if (!b) return; const g = b.dataset.g;
+    if (g === 'brief') { tourShow('off'); openBrief(); } else { tourShow(/^\d$/.test(g) ? +g : g); const nb = bubble.querySelector('.primary'); if (nb) nb.focus({ preventScroll: true }); } });
+  $('#sardo-btn').addEventListener('click', () => tourShow(tourAt === 'off' ? 'hi' : 'off'));
+  function tour(n) {   // for the video recorder: 1-4 jumps to a step, 0 closes
+    n = Math.round(+n) || 0;
+    if (n < 1 || n > TOUR.length) { tourShow('off'); return; }
+    if (!simple()) setView('simple', false);
+    endIntro(true); tourShow(n);
+  }
+
+  // ---- briefing: a plain-language brief built from the map data only (no network, fixed sentences) ------
+  function briefData() {
+    const rg = (k, d, u) => `${fmt(MB[k], d)} ${u}`; const rng = (k, d, u) => `range ${fmt(MLO[k], d)} to ${fmt(MHI[k], d)} ${u}`;
+    const nums = [[rg('flood_ha', 0, 'ha'), 'likely newly flooded', rng('flood_ha', 0, 'ha')], [rg('cropland_ha', 0, 'ha'), 'of cropland potentially exposed', rng('cropland_ha', 0, 'ha')],
+      [rg('drivable_km', 1, 'km'), 'of drivable roads potentially exposed', rng('drivable_km', 1, 'km')], [String(prio.length), 'places to check first', 'ranked by roads, cropland and built-up land touched by the water']];
+    const top = prio.slice(0, 5).map((p) => ({ r: p.priority_rank, t: sInfo(p).title, c: coordTxt(p), w: sInfo(p).why }));
+    const title = 'FloodScope Sardoba: situation brief';
+    const date = `Sardoba dam breach, Uzbekistan, ${dt(P.breach_date)}. Based on satellite radar images of ${PRE_D} (before) and ${POST_D} (after).`;
+    const gen = 'Generated automatically from the map data. Preliminary, from radar. Not checked in the field.';
+    const not = `Potentially exposed is not confirmed damage or road closure. The water may have moved since ${POST_D}: the image shows one moment, a few days after the breach. The road map is newer than the flood, so road figures are indicative.`;
+    const chk = `We checked ${vAll} points against a second satellite: ${vOk} matched, ${vBad} did not, ${VC.uncertain_case} were unclear. This describes those ${vAll} points only, not the whole map.`;
+    const NL = String.fromCharCode(10);
+    const text = [title.toUpperCase(), date, gen, '', 'THE FOUR NUMBERS (reported estimate)', ...nums.map((n) => `- ${n[0]} ${n[1]} (${n[2]})`), '',
+      'CHECK FIRST', ...top.map((x) => `${x.r}. ${x.t}. ${x.c}. ${x.w}`), '', 'WHAT THIS DOES NOT TELL YOU', not, '', 'HOW IT WAS CHECKED', chk, ''].join(NL);
+    const html = `<h2 id="brief-h">${title}</h2><p class="b-date">${esc(date)}</p><p class="b-gen">${gen}</p>
+      <h3>The four numbers</h3><ul class="b-nums">${nums.map((n) => `<li><b>${n[0]}</b><span>${n[1]}<em>${n[2]}</em></span></li>`).join('')}</ul>
+      <h3>Check first</h3><ol class="b-top">${top.map((x) => `<li><b>${esc(x.t)}</b><span class="nw">${x.c}</span><span>${esc(x.w)}</span></li>`).join('')}</ol>
+      <h3>What this does not tell you</h3><p>${esc(not)}</p>
+      <h3>How it was checked</h3><p>${esc(chk)}</p>`;
+    return { text, html };
+  }
+  let briefFocus = null; let briefTxt = '';
+  function openBrief() {
+    const b = briefData(); briefTxt = b.text; $('#brief-body').innerHTML = b.html; $('#brief-msg').textContent = '';
+    if ($('#brief').hidden) briefFocus = document.activeElement;
+    $('#brief').hidden = false; $('#brief-body').scrollTop = 0; $('#brief-close').focus({ preventScroll: true });
+  }
+  function closeBrief() { if ($('#brief').hidden) return; $('#brief').hidden = true; if (briefFocus && briefFocus.isConnected) briefFocus.focus({ preventScroll: true }); briefFocus = null; }
+  $('#btn-brief').addEventListener('click', openBrief);
+  $('#brief-close').addEventListener('click', closeBrief);
+  $('#brief').addEventListener('click', (e) => { if (e.target.id === 'brief') closeBrief(); });
+  $('#brief-copy').addEventListener('click', () => copyText(briefTxt, (r) => { $('#brief-msg').textContent = r ? 'Copied to the clipboard.' : 'Could not copy. Use Download instead.'; }));
+  $('#brief-dl').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([briefTxt], { type: 'text/plain' }));
+    a.download = 'floodscope_sardoba_brief.txt'; document.body.appendChild(a); a.click(); a.remove(); $('#brief-msg').textContent = 'Saved floodscope_sardoba_brief.txt.'; });
+  $('#brief-box').addEventListener('keydown', (e) => {   // keep Tab inside the dialog
+    if (e.key !== 'Tab') return; const f = Array.from($('#brief-box').querySelectorAll('button')); const first = f[0]; const last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } });
+
+  document.addEventListener('keydown', (e) => {   // Esc closes the top-most thing
+    if (e.key !== 'Escape' || introOn) return;
+    if (!$('#brief').hidden) closeBrief(); else if (!$('#s-how').hidden) { closeHow(); $('#s-how-btn').focus(); }
+    else if (tourAt !== 'off') { tourShow('off'); $('#sardo-btn').focus({ preventScroll: true }); } else if (drawer.classList.contains('open')) closeDrawer();
+  });
+
+  // ---- fly-in: from the whole country down to the analysis area (Simple view, first load) -----
+  const MINZ = map.getMinZoom(); let introState = 0; let introT = [];   // 1 = waiting for the satellite tiles, 2 = flying
+  const skipIntro = () => endIntro(true);
+  function startIntro() {
+    if (!simple() || net.sat === false || introOn) return false;
+    stopPulse(); tourShow('off'); closeHow(); closeDrawer(true);
+    introOn = true; introState = 1; document.body.classList.add('intro');
+    map.stop(); map.setMinZoom(3); map.jumpTo({ center: [64.6, 41.4], zoom: 4.5 });
+    showBase(); applyLayers(); updLoading();
+    window.addEventListener('pointerdown', skipIntro, true); window.addEventListener('keydown', skipIntro, true);
+    if (net.sat === true) introGo(); else introT.push(setTimeout(() => { if (introState === 1) endIntro(true); }, 5000));
+    return true;
+  }
+  function introGo() {
+    if (introState !== 1) return; introState = 2;
+    introT.push(setTimeout(() => { const c = map.cameraForBounds(bounds, fit()); if (!c) { endIntro(true); return; }
+      map.flyTo({ center: c.center, zoom: c.zoom, duration: 3000, curve: 1.5, essential: true });
+      introT.push(setTimeout(() => endIntro(false), 3100)); }, 1300));
+  }
+  function endIntro(jump) {
+    if (!introOn) return;
+    introT.forEach(clearTimeout); introT = []; introState = 0; introOn = false;
+    window.removeEventListener('pointerdown', skipIntro, true); window.removeEventListener('keydown', skipIntro, true);
+    document.body.classList.remove('intro');
+    map.stop(); if (jump) map.fitBounds(bounds, { ...fit(), duration: 0 });
+    map.setMinZoom(MINZ);
+    showBase(); applyLayers(); updLoading(); ensureOutline();
+    if (tourAt === 'off' && simple() && !sardoGreeted) { sardoGreeted = true; introT.push(setTimeout(() => { if (simple() && tourAt === 'off' && !introOn) tourShow('hi'); }, 700)); }
+  }
+  let sardoGreeted = false;
+  if (simple() && !INTRO_FIRST) { sardoGreeted = true; tourShow('hi'); }
+  const intro = () => { if (!simple()) setView('simple', false); endIntro(true); return startIntro(); };
+
+  setSwipe(0.5);
   renderMode();
-  window.__floodscope = { map, pre, selectPriority, selectValidation };
+  map.fitBounds(bounds, { ...fit(), duration: 0 });
+  window.__floodscope = { map, pre, selectPriority, selectValidation, setView, tour, briefing: openBrief, intro };
 })();

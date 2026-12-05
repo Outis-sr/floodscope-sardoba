@@ -64,3 +64,25 @@ Have `python -m http.server 8000` already running and the page loaded. The dashb
 - **Accuracy?** We do not claim one. 36 points are a diagnostic sample.
 - **Did you tune on validation points?** No. Parameters were frozen from the dev points, then validation ran once.
 - **Where was AI used?** See README section 7. Be ready to explain any line of `floodscope/sar.py`.
+- **How was the 8,721 to 16,272 ha range built?** It is the same detector read at three evidence levels:
+  high tier only (conservative), high plus medium (baseline), and all three tiers (liberal). It is a spread
+  from our own rules, not a statistical confidence interval.
+- **Why does the headline include the medium tier?** The brief asks for the likely newly flooded area, and a
+  one-polarisation drop on a dark surface is likely flooding in this scene. The high tier alone (8,721 ha) is
+  the lower bound, and we show it next to the baseline.
+- **What does the sweep show?** Changing the strong-drop threshold from -2.5 to -4.0 dB moves the flooded area
+  from +6.2% to -12.8%, while the filter window (3 to 7 px) and minimum patch (25 to 100 px) move it by
+  3.2% or less. The headline depends noticeably on the -3 dB choice (`outputs/threshold_sweep.csv`).
+- **Why do 36 points give no accuracy figure?** The points are a small checked sample: 11 of 14 flooded
+  points were detected (95% Wilson interval 52% to 92%) and 1 of 14 non-flooded points was flagged (1% to
+  31%). Those intervals are wide, and they describe the sample only, not the whole area.
+- **Is 5 May the peak extent?** We do not know. 5 May is four days after the breach and the only post-event
+  scene we used, so water may have spread or receded at some places.
+- **Do you miss flooding near buildings and vegetation?** Probably in part. Double bounce from walls and
+  emergent plants raises backscatter, so a decrease-based rule under-detects there. The three missed
+  validation points show no backscatter decrease at all.
+- **Why those priority weights?** They are a judgement that puts road access first (0.35), then cropland
+  (0.30), settlement edges (0.25) and uncertain zones (0.10). They were not fitted to data, and the score
+  components are published so a user can re-weight them.
+- **What did you not compare with?** We did not compare with Copernicus GFM or UN-SPIDER flood products in the
+  24 hours. That comparison is the first next step.

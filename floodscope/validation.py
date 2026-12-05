@@ -35,7 +35,17 @@ def _explain(cat: str, r: dict, th: dict) -> str:
     dvv, dvh, vv1 = r["d_vv_db"], r["d_vh_db"], r["vv_post_db"]
     sig = f"dVV {dvv:+.1f} dB, dVH {dvh:+.1f} dB, VV post {vv1:.1f} dB"
     if cat == "correctly_detected_flooding":
-        return f"{sig}: clear dual-pol drop to a dark surface, consistent with specular open water."
+        t_vv, t_vh = th["d_vv_strong_db"], th["d_vh_strong_db"]
+        vv_drop, vh_drop = dvv < t_vv, dvh < t_vh
+        if r["map_tier"] == "high" and vv_drop and vh_drop:
+            return f"{sig}: clear dual-pol drop to a dark surface, consistent with specular open water."
+        if vv_drop and vh_drop:
+            return (f"{sig}: both polarisations dropped by more than {abs(t_vv):.0f} dB, but the surface is "
+                    "only moderately dark; medium tier.")
+        which = "VV" if vv_drop else "VH"
+        other = "VH" if vv_drop else "VV"
+        return (f"{sig}: only {which} dropped by more than {abs(t_vv):.0f} dB ({other} change is smaller) on a "
+                f"dark surface; medium tier, weaker evidence than a dual-pol drop.")
     if cat == "correctly_non_flooded":
         return f"{sig}: no qualifying backscatter decrease; surface stayed land-like."
     if cat == "missed_flooding":

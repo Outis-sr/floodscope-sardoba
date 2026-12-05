@@ -1,0 +1,11 @@
+parameter,value,flooded_ha,cropland_ha,drivable_km,delta_flooded_pct
+strong_drop_db,-2.5,14914.4,8371.0,54.9,6.2
+strong_drop_db,-3.0,14043.4,7769.9,51.26,0.0
+strong_drop_db,-3.5,13153.1,7188.9,47.58,-6.3
+strong_drop_db,-4.0,12252.5,6654.5,43.36,-12.8
+lee_window_px,3,14499.6,8094.7,52.74,3.2
+lee_window_px,5,14043.4,7769.9,51.26,0.0
+lee_window_px,7,13799.0,7595.2,50.76,-1.7
+min_patch_px,25,14201.1,7882.4,52.1,1.1
+min_patch_px,50,14043.4,7769.9,51.26,0.0
+min_patch_px,100,13811.7,7605.5,50.52,-1.6

@@ -11,6 +11,9 @@ __pycache__/
 # organiser documents
 *.pdf
 *.docx
+# secrets (API keys): never commit
+.env
+.env.*
 # OS / editor
 .DS_Store
 Thumbs.db
@@ -19,3 +22,5 @@ Thumbs.db
 # other prototypes and work in progress (the deck is submitted separately)
 gemini's one/
 presentation/
+
+env.txt

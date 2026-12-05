@@ -4,54 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FloodScope Sardoba | SAR flood evidence dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%277%27 fill=%27%230b5cff%27/%3E%3Ccircle cx=%276%27 cy=%276%27 r=%273%27 fill=%27%237ff4ff%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="topbar">
+  <div class="tb-id s-only">
+    <div class="brand"><span class="logo"></span>FloodScope <b>Sardoba</b></div>
+    <div class="tb-sub">Sardoba dam breach, 1 May 2020. Satellite radar view of 5 May 2020.</div>
+  </div>
+  <div class="tb-x x-only">Expert view: every layer, every number and the radar evidence.</div>
+  <div class="tb-sp"></div>
+  <button type="button" id="btn-brief" class="tb-btn s-only" title="A plain-language summary, built from the map data">Write the briefing</button>
+  <div class="seg s-only" id="sbase" role="group" aria-label="Map background">
+    <button type="button" data-sbase="light" class="on" aria-pressed="true" title="Clean light map. Needs internet.">Light</button>
+    <button type="button" data-sbase="sat" aria-pressed="false" title="Recent satellite photo. Not from the flood date. Needs internet.">Satellite</button>
+    <button type="button" data-sbase="radar" aria-pressed="false" title="Radar image of 5 May 2020. Dark = smooth water.">Radar</button>
+  </div>
+  <div class="seg" id="view" role="group" aria-label="Choose the view">
+    <button type="button" data-view="simple" aria-pressed="false" title="The short version: the water, what it touches, where to check">Simple</button>
+    <button type="button" data-view="expert" aria-pressed="false" title="Every layer, every number and the radar evidence">Expert</button>
+  </div>
+</div>
 <div id="app">
 
-  <aside id="left">
+  <aside id="left" aria-label="Estimate and map settings">
     <header>
       <div class="brand"><span class="logo"></span>FloodScope <b>Sardoba</b></div>
-      <div class="sub">Sardoba dam breach, Uzbekistan. Radar view of 5 May 2020, four days after the breach.</div>
-      <div class="promise">Where the water is. What is exposed. Where to check first.</div>
+      <div class="sub" title="Where the water is. What is exposed. Where to check first.">Sardoba dam breach, Uzbekistan. Radar view of 5 May 2020, four days after the breach.</div>
     </header>
 
-    <section>
-      <h3>How much is affected?</h3>
-      <div class="kpis">
-        <div class="kpi main"><div class="v"><span id="k-flood"></span><u>ha</u></div><div class="l">likely newly flooded</div><div class="rg" id="r-flood"></div></div>
-        <div class="kpi"><div class="v"><span id="k-crop"></span><u>ha</u></div><div class="l">cropland potentially exposed</div><div class="rg" id="r-crop"></div></div>
-        <div class="kpi"><div class="v"><span id="k-driv"></span><u>km</u></div><div class="l">drivable roads potentially exposed</div><div class="rg" id="r-driv"></div></div>
-        <div class="kpi"><div class="v"><span id="k-all"></span><u>km</u></div><div class="l">all mapped roads, incl. tracks</div><div class="rg" id="r-all"></div></div>
+    <section class="est">
+      <div class="headline">
+        <div class="hl-label">Likely newly flooded</div>
+        <div class="hl-row">
+          <div class="hl-num"><span id="k-flood"></span><u>ha</u></div>
+          <div class="rg" id="r-flood"></div>
+        </div>
       </div>
-      <div class="caveat">Potentially exposed is not confirmed damage or road closure. Road figures are indicative: the road map is newer than the flood.</div>
-      <h3 class="gap">How sure? Choose the estimate</h3>
-      <div class="seg" id="mode">
-        <button data-mode="conservative" title="Only areas where both radar channels dropped to open-water levels">Lower bound</button>
-        <button data-mode="baseline" class="on" title="High + medium confidence. This is the reported result.">Reported</button>
-        <button data-mode="liberal" title="Adds areas with weak radar evidence">Upper bound</button>
+      <div class="cap">
+        <span>Potentially exposed</span><span class="cap-note">indicative only</span>
+        <button type="button" class="info" id="cap-info" aria-label="What does potentially exposed mean?" aria-expanded="false" aria-controls="cap-tip" title="What does this mean?">i</button>
+      </div>
+      <div class="tip" id="cap-tip" role="note"><div><p>Potentially exposed is not confirmed damage or road closure. Road figures are indicative: the road map is newer than the flood.</p></div></div>
+      <div class="kpis">
+        <div class="kpi"><div class="v"><span id="k-crop"></span><u>ha</u></div><div class="l">cropland</div><div class="rg" id="r-crop"></div></div>
+        <div class="kpi"><div class="v"><span id="k-driv"></span><u>km</u></div><div class="l">drivable roads</div><div class="rg" id="r-driv"></div></div>
+        <div class="kpi" title="All mapped roads, including tracks and service ways"><div class="v"><span id="k-all"></span><u>km</u></div><div class="l">all mapped roads</div><div class="rg" id="r-all"></div></div>
+      </div>
+      <h3 class="gap" id="h-mode">How sure? Choose the estimate</h3>
+      <div class="seg" id="mode" role="group" aria-labelledby="h-mode">
+        <button type="button" data-mode="conservative" aria-pressed="false" title="Only areas where both radar channels dropped to open-water levels">Lower bound</button>
+        <button type="button" data-mode="baseline" class="on" aria-pressed="true" title="High + medium confidence. This is the reported result.">Reported</button>
+        <button type="button" data-mode="liberal" aria-pressed="false" title="Adds areas with weak radar evidence">Upper bound</button>
       </div>
       <div class="hint" id="mode-note"></div>
-      <details>
-        <summary>Roads by OSM highway class</summary>
-        <table id="roads-table"></table>
-      </details>
     </section>
 
     <section>
-      <h3>What is under the map?</h3>
-      <div class="seg" id="base">
-        <button data-base="post" class="on" title="Radar image after the breach. Dark = smooth water.">Radar</button>
-        <button data-base="change" title="Red = radar signal dropped (new water). Cyan = signal rose.">Change</button>
-        <button data-base="sat" title="Recent satellite photo (Esri). Not from the flood date. Needs internet.">Satellite</button>
-        <button data-base="osm" title="Dark street map. Needs internet.">Streets</button>
+      <h3 id="h-base">Map background</h3>
+      <div class="seg" id="base" role="group" aria-labelledby="h-base">
+        <button type="button" data-base="post" class="on" aria-pressed="true" title="Radar image after the breach. Dark = smooth water.">Radar</button>
+        <button type="button" data-base="change" aria-pressed="false" title="Red = radar signal dropped (new water). Cyan = signal rose.">Change</button>
+        <button type="button" data-base="sat" aria-pressed="false" title="Recent satellite photo (Esri). Not from the flood date. Needs internet.">Satellite</button>
+        <button type="button" data-base="osm" aria-pressed="false" title="Dark street map. Needs internet.">Streets</button>
       </div>
-      <label class="chk"><input type="checkbox" id="swipe" checked> Compare with radar before the breach <span class="dim">(drag the white handle)</span></label>
+      <div class="net-note" id="net-note" role="status"></div>
+      <label class="chk switch" id="swipe-row"><input type="checkbox" id="swipe" checked aria-describedby="swipe-hint"><span>Compare with radar before the breach</span></label>
+      <div class="sr" id="swipe-hint">Drag the handle on the map, or use the arrow keys.</div>
     </section>
 
     <section>
-      <h3>What is shown on the map?</h3>
+      <h3>Shown on the map</h3>
       <div id="layers"></div>
       <details id="more-layers"><summary>More layers</summary><div id="layers-more"></div></details>
     </section>
@@ -59,74 +84,140 @@
     <section class="prov">
       <h3>Where does this come from?</h3>
       <dl id="prov"></dl>
+      <details class="tech"><summary>Technical detail</summary><p id="prov-tech"></p></details>
+      <details id="roads-details">
+        <summary>Road lengths by road type</summary>
+        <table id="roads-table"></table>
+      </details>
     </section>
 
     <footer>
       Contains modified Copernicus Sentinel data [2020]. ESA WorldCover 2020 (CC BY 4.0). EC JRC Global Surface Water.
       Roads &copy; OpenStreetMap contributors (ODbL).
-      Optional online base maps: Esri World Imagery (recent imagery, not from the event), OpenStreetMap tiles, place names via OpenFreeMap. Everything else works offline.
+      Optional online base maps: Esri World Imagery (recent imagery, not from the event), OpenFreeMap street map and place names (OpenStreetMap data). Everything else works offline.
     </footer>
   </aside>
 
   <main id="mapwrap">
     <div id="map"></div>
     <div id="map-pre"></div>
-    <div id="divider"><div class="grip">&#8596;</div></div>
-    <div class="tag pre" id="tag-pre">BEFORE &middot; 23 Apr 2020, 01:30 UTC</div>
+    <div id="mk-layer"></div>
+    <div id="divider" role="slider" tabindex="0" aria-label="Before and after divider. Use the left and right arrow keys." aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+      <div class="grip" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M7.5 5 3 10l4.5 5M12.5 5 17 10l-4.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    </div>
+    <div class="tag pre" id="tag-pre"><b>Before</b><span>23 Apr 2020 &middot; 01:30 UTC</span></div>
     <div class="tag post" id="tag-post"></div>
     <div id="toolbar">
-      <button id="btn-home" title="Back to the full area and the reported estimate">Reset view</button>
+      <button type="button" id="btn-home" title="Back to the full area, the reported estimate and the default layers"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</button>
     </div>
-    <div id="legend"></div>
-    <div id="steps" title="The whole flow in five clicks">
-      <button data-step="1"><b>1</b> Compare before / after</button>
-      <button data-step="2"><b>2</b> See the range</button>
-      <button data-step="3"><b>3</b> Open the top place</button>
-      <button data-step="4"><b>4</b> Check the evidence</button>
-      <button data-step="5"><b>5</b> Export the list</button>
+    <div id="status" aria-live="polite"></div>
+    <div id="legend">
+      <button type="button" id="legend-toggle" aria-expanded="true" aria-controls="legend-body"><span>Legend</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div id="legend-body"></div>
+    </div>
+    <div id="res-chip" style="display:none">1 radar pixel = 10 m</div>
+    <div id="steps" role="group" aria-label="Guided tour in five steps">
+      <button type="button" data-step="1" title="Compare the radar images before and after the breach"><b>1</b><span>Before / after</span></button>
+      <button type="button" data-step="2" title="See the lower bound, the upper bound and the reported estimate"><b>2</b><span>Range</span></button>
+      <button type="button" data-step="3" title="Open the top place to check"><b>3</b><span>Top place</span></button>
+      <button type="button" data-step="4" title="See the radar evidence at one check point"><b>4</b><span>Evidence</span></button>
+      <button type="button" data-step="5" title="Export the list of places to check"><b>5</b><span>Export</span></button>
+    </div>
+
+    <div id="s-cards" class="s-only" aria-label="Summary">
+      <div class="s-card c-flood"><b><span id="s-k-flood"></span><u>ha</u></b>likely newly flooded</div>
+      <div class="s-card c-crop"><b><span id="s-k-crop"></span><u>ha</u></b>of cropland potentially exposed</div>
+      <div class="s-card c-road"><b><span id="s-k-driv"></span><u>km</u></b>of drivable roads potentially exposed</div>
+      <button type="button" class="s-card c-prio" id="s-card-list" aria-controls="s-drawer" aria-expanded="false" title="Open the list of places"><b><span id="s-k-prio"></span></b>places to check first<i aria-hidden="true">Show the list &rsaquo;</i></button>
+      <p class="s-note">Potentially exposed is not confirmed damage. Road figures are indicative.</p>
+      <button type="button" id="s-how-btn" class="s-link" aria-expanded="false" aria-controls="s-how">How do we know?</button>
+      <div id="s-how" role="dialog" aria-label="How do we know?" hidden>
+        <p>Radar sees calm water as dark. We compare the radar picture from before the breach with the one from after. Only places that turned dark count as new water.</p>
+        <button type="button" class="s-link" id="s-how-expert">See every detail in the Expert view &rsaquo;</button>
+      </div>
+    </div>
+    <div id="s-caption" class="s-only" aria-hidden="true">Sardoba reservoir, Uzbekistan</div>
+    <div id="s-legend" class="s-only" aria-label="Legend">
+      <div class="lg"><span class="sw s-flood"></span><span>New water</span></div>
+      <div class="lg"><span class="sw s-perm"></span><span>Water that was already there</span></div>
+      <div class="lg"><span class="sw s-road"></span><span>Road in the water</span></div>
+      <div class="lg"><span class="sw s-pins"><i></i><i></i><i></i></span><span>Place to check <em>(red, orange, yellow = check order)</em></span></div>
+    </div>
+    <div id="s-credit" class="s-only">Copernicus Sentinel data 2020 &middot; &copy; OpenStreetMap &middot; OpenFreeMap &middot; Esri imagery</div>
+    <div id="sardo" class="s-only">
+      <button type="button" id="sardo-btn" aria-label="Guide: open the guided tour" aria-expanded="false" aria-controls="sardo-bubble" title="Guide">
+        <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+          <rect x="2" y="27" width="14" height="14" rx="2" fill="#2f6bff" stroke="#9cc0ff" stroke-width="1.5"/><path d="M9 27v14M2 34h14" stroke="#9cc0ff"/>
+          <rect x="48" y="27" width="14" height="14" rx="2" fill="#2f6bff" stroke="#9cc0ff" stroke-width="1.5"/><path d="M55 27v14M48 34h14" stroke="#9cc0ff"/>
+          <path d="M16 34h4M44 34h4" stroke="#c5cedf" stroke-width="2.5"/>
+          <path d="M32 18V9" stroke="#c5cedf" stroke-width="2" stroke-linecap="round"/><circle cx="32" cy="7" r="3" fill="#ffc107"/>
+          <rect x="19" y="18" width="26" height="30" rx="10" fill="#eef2fa" stroke="#b3a6ff" stroke-width="2"/>
+          <circle cx="27.5" cy="31" r="2.6" fill="#0f1624"/><circle cx="36.5" cy="31" r="2.6" fill="#0f1624"/>
+          <path d="M27 38q5 4.5 10 0" fill="none" stroke="#0f1624" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div id="sardo-bubble" role="dialog" aria-label="Guide" hidden></div>
+    </div>
+    <div id="s-drawer" class="s-only" role="complementary" aria-label="Place details" aria-hidden="true">
+      <button type="button" id="s-close" aria-label="Close the panel" title="Close (Esc)">&times;</button>
+      <div id="s-drawer-body"></div>
     </div>
   </main>
 
-  <aside id="right">
-    <nav class="tabs">
-      <button data-tab="priority" class="on">Where to check</button>
-      <button data-tab="validation">Can I trust it?</button>
-      <button data-tab="method">How it works</button>
-      <button data-tab="export">Download</button>
+  <aside id="right" aria-label="Places to check, evidence, method and downloads">
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabbtn-priority" data-tab="priority" class="on" aria-selected="true" aria-controls="tab-priority">Where to check</button>
+      <button type="button" role="tab" id="tabbtn-validation" data-tab="validation" aria-selected="false" aria-controls="tab-validation">Can I trust it?</button>
+      <button type="button" role="tab" id="tabbtn-method" data-tab="method" aria-selected="false" aria-controls="tab-method">How it works</button>
+      <button type="button" role="tab" id="tabbtn-export" data-tab="export" aria-selected="false" aria-controls="tab-export">Download</button>
     </nav>
-    <div class="tab on" id="tab-priority">
-      <p class="hint">15 places ranked by what the mapped water touches: roads, cropland and settlement edges.
-        Click a place to go there. Based on the reported estimate.</p>
+    <div class="tab on" id="tab-priority" role="tabpanel" aria-labelledby="tabbtn-priority">
+      <p class="hint lead">15 places ranked by what the mapped water touches: roads, cropland and settlement edges. Select a place to go there. Based on the reported estimate.</p>
+      <button type="button" id="btn-export" class="primary"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8M4.5 7 8 10.5 11.5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Download the 15 places (CSV, lat/lon)</button>
+      <div id="export-msg" class="hint" role="status"></div>
       <details class="how"><summary>How is the rank calculated?</summary>
-        <p class="hint">On a 1 km grid: <code>score = 0.35 road + 0.30 cropland + 0.25 settlement + 0.10 audit</code>.
-        Road = km inside the water, weighted by road class. Cropland = flooded hectares. Settlement = built-up hectares within 200 m of the water.
-        Audit = hectares with weak evidence. Places are at least 2 km apart. Ranks 13 to 15 are <b>uncertain</b> zones where a field check would settle the question.</p>
-        <div class="keybar"><span><i style="background:#ff3d3d"></i>road</span><span><i style="background:#beff3c"></i>cropland</span><span><i style="background:#ff40a0"></i>settlement</span><span><i style="background:#ffc107"></i>audit</span></div>
+        <p class="hint">The area is divided into squares 1 km wide. Each square gets a score from what the mapped water touches:
+        roads count most, then cropland, then settlement edges, then weak evidence. Places are at least 2 km apart.
+        Ranks 13 to 15 are <b>weak-evidence</b> zones, where a field visit would settle the question.</p>
+        <div class="keybar"><span><i class="b-road"></i>road</span><span><i class="b-crop"></i>cropland</span><span><i class="b-built"></i>settlement</span><span><i class="b-weak"></i>weak evidence</span></div>
+        <details class="tech"><summary>Technical detail</summary><p><code>score = 0.35 road + 0.30 cropland + 0.25 settlement + 0.10 weak evidence</code>, each part scaled from 0 to 1.
+        Road = km inside the water, weighted by road type. Cropland = hectares of cropland in the water. Settlement = built-up hectares within 200 m of the water. Weak evidence = hectares in the weak-evidence tier.</p></details>
       </details>
-      <button id="btn-export" class="primary">Download the 15 places (CSV, lat/lon)</button>
-      <div id="export-msg" class="hint"></div>
       <div id="prio-list"></div>
     </div>
-    <div class="tab" id="tab-validation">
+    <div class="tab" id="tab-validation" role="tabpanel" aria-labelledby="tabbtn-validation">
       <div id="val-counts"></div>
       <p class="hint">Checked against 36 independent points read from optical satellite images (Sentinel-2, 19 Apr and 4 May 2020).
-        This describes these 36 points only. It is not an accuracy figure for the whole map. No setting was tuned on them.
-        Click a point to see the radar evidence.</p>
+        This describes these 36 points only. It is not an accuracy figure for the whole map. No setting was adjusted using them.</p>
       <div id="val-detail"></div>
       <div id="val-list"></div>
     </div>
-    <div class="tab" id="tab-method">
+    <div class="tab" id="tab-method" role="tabpanel" aria-labelledby="tabbtn-method">
       <div id="method"></div>
     </div>
-    <div class="tab" id="tab-export">
-      <p class="hint">All analysis layers are in EPSG:32642. Priority coordinates are EPSG:4326.</p>
+    <div class="tab" id="tab-export" role="tabpanel" aria-labelledby="tabbtn-export">
+      <p class="hint lead">Files for field teams and for GIS software. The places to check come with latitude and longitude.</p>
+      <details class="tech lead"><summary>Technical detail</summary><p>Analysis layers are in EPSG:32642 (UTM zone 42N). Coordinates of the places to check are in EPSG:4326 (WGS 84).</p></details>
       <div id="exports"></div>
     </div>
   </aside>
 </div>
 
+<div id="brief" hidden>
+  <div id="brief-box" role="dialog" aria-modal="true" aria-labelledby="brief-h">
+    <button type="button" id="brief-close" aria-label="Close the briefing" title="Close (Esc)">&times;</button>
+    <div id="brief-body"></div>
+    <div id="brief-foot">
+      <button type="button" class="primary" id="brief-copy">Copy text</button>
+      <button type="button" class="tb-btn" id="brief-dl">Download .txt</button>
+      <span id="brief-msg" role="status"></span>
+    </div>
+  </div>
+</div>
+
 <script src="vendor/maplibre-gl.js"></script>
 <script src="data/data.js"></script>
+<script src="data/flood_vectors.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
