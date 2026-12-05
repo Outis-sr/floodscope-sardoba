@@ -16,6 +16,11 @@
   </div>
   <div class="tb-x x-only">Expert view: every layer, every number and the radar evidence.</div>
   <div class="tb-sp"></div>
+  <div id="find" role="search">
+    <input type="text" id="find-in" placeholder="Find a place or village" aria-label="Find a place or village" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="find-list" aria-autocomplete="list">
+    <div id="find-list" role="listbox" aria-label="Places found" hidden></div>
+  </div>
+  <button type="button" id="btn-share" class="tb-btn" title="Copy a link that opens exactly this view">Copy link</button>
   <button type="button" id="btn-brief" class="tb-btn s-only" title="A plain-language summary, built from the map data">Write the briefing</button>
   <div class="seg s-only" id="sbase" role="group" aria-label="Map background">
     <button type="button" data-sbase="light" class="on" aria-pressed="true" title="Clean light map. Needs internet.">Light</button>
@@ -79,6 +84,7 @@
       <h3>Shown on the map</h3>
       <div id="layers"></div>
       <details id="more-layers"><summary>More layers</summary><div id="layers-more"></div></details>
+      <label class="wop" title="Makes the new-water fill more see-through. Outlines stay."><span>Water layer opacity</span><input type="range" id="wop-x" min="30" max="100" step="5" value="100"><output for="wop-x">100%</output></label>
     </section>
 
     <section class="prov">
@@ -108,9 +114,11 @@
     <div class="tag pre" id="tag-pre"><b>Before</b><span>23 Apr 2020 &middot; 01:30 UTC</span></div>
     <div class="tag post" id="tag-post"></div>
     <div id="toolbar">
+      <button type="button" id="btn-snap" aria-label="Save this map view as a picture" title="Save this map view as a picture (PNG)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 5.5h2.6l1-1.6h4.8l1 1.6H14v7H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="8" cy="8.8" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
       <button type="button" id="btn-home" title="Back to the full area, the reported estimate and the default layers"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</button>
     </div>
     <div id="status" aria-live="polite"></div>
+    <button type="button" id="s-dates" class="s-only" title="Compare the two radar images in the Expert view"><span>Before <b id="s-d-pre"></b></span><span>After <b id="s-d-post"></b></span><span>Sentinel-1 radar</span></button>
     <div id="legend">
       <button type="button" id="legend-toggle" aria-expanded="true" aria-controls="legend-body"><span>Legend</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div id="legend-body"></div>
@@ -142,6 +150,7 @@
       <div class="lg"><span class="sw s-perm"></span><span>Water that was already there</span></div>
       <div class="lg"><span class="sw s-road"></span><span>Road in the water</span></div>
       <div class="lg"><span class="sw s-pins"><i></i><i></i><i></i></span><span>Place to check <em>(red, orange, yellow = check order)</em></span></div>
+      <label class="wop" title="Makes the new-water fill more see-through"><span>Water layer opacity</span><input type="range" id="wop-s" min="30" max="100" step="5" value="100"><output for="wop-s">100%</output></label>
     </div>
     <div id="s-credit" class="s-only">Copernicus Sentinel data 2020 &middot; &copy; OpenStreetMap &middot; OpenFreeMap &middot; Esri imagery</div>
     <div id="sardo" class="s-only">

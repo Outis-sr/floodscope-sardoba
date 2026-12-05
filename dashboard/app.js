@@ -51,7 +51,7 @@
   let sBase = 'light';      // Simple view background: light | sat | radar
   let introOn = false;      // the fly-in is running
   const simple = () => view === 'simple';
-  const INTRO_FIRST = view === 'simple' && QS.get('intro') !== '0' && !RM;   // fly-in on the first load
+  const INTRO_FIRST = view === 'simple' && QS.get('intro') !== '0' && !RM && !QS.get('place') && !QS.get('ll');   // fly-in on the first load
   if (INTRO_FIRST) { document.body.classList.add('intro'); setTimeout(() => { if (!introOn) document.body.classList.remove('intro'); }, 9000); }
   const effBase = () => (simple() ? (introOn ? 'sat' : { light: 'light', sat: 'sat', radar: 'post' }[sBase]) : base);
 
@@ -74,6 +74,9 @@
   const SAR_CON = ZI(14, 0, 15.5, 0.25);   // a little more contrast when zoomed in, same on the before and the after image
   const FILL_OP = ZI(12, 0.8, 12.5, 0.78, 13.5, 0);   // PNG masks fade out where vector polygons take over
   const isRadar = () => base === 'post' || base === 'change';
+  // Water layer opacity (legend slider): a multiplier on the flood fills, so the zoom ramps and the Change rule stay as they are
+  let wOp = 1;
+  const wm = (op) => (wOp === 1 ? op : typeof op === 'number' ? op * wOp : op.map((v, i) => (i >= 4 && i % 2 === 0 ? v * wOp : v)));
 
   // ---- status chips: loading, needs internet, short messages -------------------
   const chips = {}; let toastT;
@@ -184,7 +187,7 @@
     if (on && map.getLayer('s-flood') && palKey !== sBase) { palKey = sBase;
       map.setPaintProperty('s-flood', 'fill-color', p.f); map.setPaintProperty('s-aoi', 'line-color', p.aoi);
       if (map.getLayer('s-flood-ln')) map.setPaintProperty('s-flood-ln', 'line-color', p.ln); }
-    vis('s-perm', on); vis('s-flood', on, on ? p.op : undefined); vis('s-flood-ln', on);
+    vis('s-perm', on); vis('s-flood', on, on ? p.op * wOp : undefined); vis('s-flood-ln', on);
     vis('s-road-case', on); vis('s-road', on); vis('s-aoi', on);
   }
   // Outer edge of the new water only: borders shared by two confidence levels are dropped, so Simple shows one area.
@@ -238,11 +241,11 @@
     const sv = simple(); const st = sv ? SIMPLE_ON : state; const md = sv ? 'baseline' : mode;
     const t = MODE_TIERS[md]; const med = st.flood && t.includes('medium'); const low = !sv && showLow(); const ch = !sv && base === 'change';
     // On the Change background the red/cyan evidence must stay visible: outlines only, no fill.
-    const png = ch ? PNG_CH : FILL_OP; const fo = ch ? 0 : FV_FILL;
+    const png = wm(ch ? PNG_CH : FILL_OP); const fo = ch ? 0 : wm(FV_FILL);
     vis('flood_high', st.flood, png); vis('flood_medium', med, png); vis('flood_low', low, png);
     vis('fv-high', st.flood, fo); vis('fv-high-ln', st.flood);
     vis('fv-medium', med, fo); vis('fv-medium-ln', med);
-    vis('fv-low', low, ch ? 0 : LOW_FILL); vis('fv-low-case', low); vis('fv-low-ln', low);
+    vis('fv-low', low, ch ? 0 : wm(LOW_FILL)); vis('fv-low-case', low); vis('fv-low-ln', low);
     visP('fv-later-high', st.flood); visP('fv-later-medium', med);
     ['perm', 'perm-fill', 'perm-ln'].forEach((id) => { vis(id, st.perm); visP(id, state.perm); });
     if (st.crop && !map.getLayer('crop-fill')) loadCrop();
@@ -1114,7 +1117,7 @@
   const vAll = Object.values(VC).reduce((a, b) => a + b, 0);
   const TOUR = [
     ['Where is the water?', `The blue area is land that was dry on ${PRE_D.replace(/ \d{4}$/, '')} and under water on ${POST_D.replace(/ \d{4}$/, '')}.`,
-      () => { closeDrawer(true); goHome(); pulse('s-flood', 'fill-opacity', 0.22, () => SPAL[sBase].op, 3); }],
+      () => { closeDrawer(true); goHome(); pulse('s-flood', 'fill-opacity', 0.22, () => SPAL[sBase].op * wOp, 3); }],
     ['What is in the water?', `About ${fmt(MB.flood_ha)} hectares, including ${fmt(MB.cropland_ha)} hectares of farmland and ${fmt(MB.drivable_km, 1)} km of roads people drive on.`,
       () => { closeDrawer(true); goHome(); $('#s-cards').classList.add('hl'); pulse('s-road-case', 'line-color', '#FFEB3B', () => '#ffffff', 4); }],
     ['Where should teams go first?', `We ranked ${prio.length} places. Red pins first: this one is a main road inside the water.`,
@@ -1225,5 +1228,176 @@
   setSwipe(0.5);
   renderMode();
   map.fitBounds(bounds, { ...fit(), duration: 0 });
-  window.__floodscope = { map, pre, selectPriority, selectValidation, setView, tour, briefing: openBrief, intro };
+
+  // ======================= additions: dates chip, share link, place search, water opacity, coordinates, hover, snapshot ==========
+  // Additive only: nothing above depends on this block, except wOp / wm (water layer opacity).
+  // ---- 1. dates chip (Simple): which two images are compared; opens the before/after comparison -----
+  $('#s-d-pre').textContent = PRE_D; $('#s-d-post').textContent = POST_D;
+  $('#s-dates').addEventListener('click', () => { setView('expert', false); if (!isRadar()) setBase('post'); $('#swipe').checked = true; setSwipe(0.5); renderLegend(); });
+
+  // ---- 2. share link: the state lives in the URL (view, base, mode, place, ll, z) ---------------------
+  let posDirty = false; let gestureAt = 0; let urlT;
+  const curPlace = () => (simple() ? placeId : ((document.querySelector('#prio-list .card.sel') || {}).dataset || {}).id) || null;
+  function stateUrl() {
+    const u = new URL(location.href); const q = u.searchParams; const b = simple() ? sBase : base;
+    const put = (k, v) => { if (v) q.set(k, v); else q.delete(k); };
+    q.set('view', view);
+    put('base', b !== (simple() ? 'light' : 'post') && b); put('mode', mode !== 'baseline' && mode); put('place', curPlace());
+    const c = map.getCenter();
+    put('ll', posDirty && `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`); put('z', posDirty && map.getZoom().toFixed(2));
+    return u;
+  }
+  function syncUrl() { clearTimeout(urlT); if (introOn) return; try { history.replaceState(null, '', stateUrl()); } catch (err) { /* file:// or sandboxed: sharing still copies the full link */ } }
+  const syncSoon = () => { clearTimeout(urlT); urlT = setTimeout(syncUrl, 250); };
+  const snapPos = () => wrap.classList.toggle('snap-low', $('#res-chip').style.display !== 'none');   // the camera steps below the radar-pixel chip
+  ['click', 'change', 'keyup'].forEach((ev) => document.addEventListener(ev, () => { syncSoon(); setTimeout(snapPos, 0); }, true));
+  // a map position is shared only after the user has moved the map (registered before the fly-in's own listeners, so a skipped fly-in does not count)
+  ['pointerdown', 'wheel', 'keydown'].forEach((ev) => window.addEventListener(ev, (e) => { if (!introOn && e.target === map.getCanvas()) gestureAt = Date.now(); }, { capture: true, passive: true }));
+  map.on('moveend', (e) => { if (!introOn && (e.originalEvent || Date.now() - gestureAt < 1500)) posDirty = true; syncSoon(); });
+  map.on('zoom', snapPos);
+  const shareBtn = $('#btn-share'); let shareT;
+  shareBtn.addEventListener('click', () => { syncUrl(); let href = location.href; try { href = stateUrl().href; } catch (err) { /* keep location.href */ }
+    copyText(href, (ok) => { shareBtn.textContent = ok ? 'Link copied' : 'Could not copy'; shareBtn.classList.toggle('ok', !!ok);
+      clearTimeout(shareT); shareT = setTimeout(() => { shareBtn.textContent = 'Copy link'; shareBtn.classList.remove('ok'); }, 2000); }); });
+  // restore (view and intro are read at the top of the file)
+  (() => {
+    const qm = QS.get('mode'); if (MODE_TIERS[qm] && qm !== mode) { mode = qm; renderMode(); }
+    const qb = QS.get('base'); if (simple() ? SPAL[qb] : BASE_NAME[qb]) { if (simple()) sBase = qb; else base = qb; }   // applied by setBase() when the map has loaded
+    const ll = (QS.get('ll') || '').split(',').map(Number); const z = parseFloat(QS.get('z'));
+    const hasPos = ll.length === 2 && ll.every(isFinite) && Math.abs(ll[0]) <= 85 && Math.abs(ll[1]) <= 180 && isFinite(z);
+    if (hasPos) { map.jumpTo({ center: [ll[1], ll[0]], zoom: Math.max(MINZ, Math.min(17.5, z)) }); posDirty = true; }
+    const qp = QS.get('place');
+    if (qp && prio.some((p) => p.location_id === qp)) map.once('load', () => setTimeout(() => { if (simple()) openPlace(qp, !hasPos); else selectPriority(qp, !hasPos); }, 0));
+  })();
+
+  // ---- 3. place search: the 15 places to check and the stored village names. Local only, no network. -----
+  const findIn = $('#find-in'); const findList = $('#find-list'); let findRes = []; let findAt = -1;
+  const norm = (s) => String(s).toLowerCase().replace(/['‘’ʻʼ`]/g, '').replace(/\s+/g, ' ').trim();
+  const FIND = prio.map((p) => ({ p, hay: norm([p.location_id, 'rank ' + p.priority_rank, 'place ' + p.priority_rank, prioTitle(p), sInfo(p).title, p.priority_reason, p.asset_type || ''].join(' | ')) }))
+    .concat(PLACES.map(([name, lon, lat, town]) => ({ name, lon, lat, town, hay: norm(name) })));
+  function findShow(open) { findList.hidden = !open; findIn.setAttribute('aria-expanded', String(open)); if (!open) findIn.removeAttribute('aria-activedescendant'); }
+  function findMark() { Array.from(findList.children).forEach((el, i) => { el.classList.toggle('on', i === findAt); el.setAttribute('aria-selected', String(i === findAt)); });
+    if (findAt >= 0) findIn.setAttribute('aria-activedescendant', 'find-o' + findAt); }
+  function findRender() {
+    const q = norm(findIn.value); if (!q) { findRes = []; findAt = -1; findShow(false); return; }
+    findRes = FIND.map((r, i) => ({ r, i, s: r.hay.startsWith(q) ? 0 : r.hay.includes(' ' + q) ? 1 : r.hay.includes(q) ? 2 : 9 })).filter((x) => x.s < 9)
+      .sort((a, b) => a.s - b.s || a.i - b.i).slice(0, 6).map((x) => x.r);
+    findAt = findRes.length ? 0 : -1;
+    findList.innerHTML = findRes.length ? findRes.map((r, i) => { const p = r.p;
+      const badge = p ? (simple() ? `<span class="s-pin g${grpOf(p.priority_rank)}">${p.priority_rank}</span>` : `<span class="rank ${p.confidence}">${p.priority_rank}</span>`) : '<span class="find-v" aria-hidden="true"></span>';
+      return `<div class="find-o" role="option" id="find-o${i}" data-i="${i}" aria-selected="false">${badge}<span><b>${esc(p ? (simple() ? sInfo(p).title : prioTitle(p)) : r.name)}</b><small>${p ? `Place to check &middot; rank ${p.priority_rank} &middot; ${esc(p.location_id)}` : r.town ? 'Town' : 'Village'}</small></span></div>`; }).join('')
+      : '<div class="find-none">No place found. Try a village name or a road number.</div>';
+    findShow(true); findMark();
+  }
+  function findPick(r) {
+    if (!r) return; findShow(false); findIn.value = r.p ? (simple() ? sInfo(r.p).title : prioTitle(r.p)) : r.name;
+    endIntro(true);
+    if (r.p) { findIn.blur(); selectPriority(r.p.location_id, true); return; }
+    clearTransient(); posDirty = true; findIn.blur();
+    map.flyTo(simple() ? { center: [r.lon, r.lat], zoom: 13, speed: 1.2, curve: 1.4 } : flyOpts(r.lon, r.lat, 13));
+  }
+  findIn.addEventListener('input', findRender);
+  findIn.addEventListener('focus', () => { if (findIn.value) findRender(); });
+  findIn.addEventListener('blur', () => setTimeout(() => findShow(false), 120));
+  findIn.addEventListener('keydown', (e) => {
+    const open = !findList.hidden;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) { findRender(); return; } if (!findRes.length) return;
+      findAt = (findAt + (e.key === 'ArrowDown' ? 1 : -1) + findRes.length) % findRes.length; findMark(); }
+    else if (e.key === 'Enter') { if (open && findAt >= 0) { e.preventDefault(); findPick(findRes[findAt]); } }
+    else if (e.key === 'Escape') { if (open) { e.stopPropagation(); findShow(false); } else if (findIn.value) { e.stopPropagation(); findIn.value = ''; } }
+  });
+  findList.addEventListener('mousedown', (e) => { e.preventDefault(); const o = e.target.closest('.find-o'); if (o) findPick(findRes[+o.dataset.i]); });
+
+  // ---- 4. water layer opacity: one value, two sliders (Simple legend, Expert layer list) ---------------
+  const wops = $$('.wop input');
+  function setWop(pct) {
+    const v = Math.max(30, Math.min(100, Math.round(+pct) || 100)); wOp = v / 100;
+    wops.forEach((i) => { i.value = String(v); i.setAttribute('aria-valuetext', v + ' percent'); i.parentNode.querySelector('output').textContent = v + '%'; });
+    applyLayers();
+  }
+  wops.forEach((i) => i.addEventListener('input', () => setWop(i.value)));
+  $('#btn-home').addEventListener('click', () => { if (wOp !== 1) setWop(100); posDirty = false; findIn.value = ''; findShow(false); syncSoon(); });
+
+  // ---- 5 + 6. cursor coordinates beside the scale bar, and a hover note on the new water (mouse only) -----
+  const FINE = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  const R_EARTH = 6371008.8; const RAD = Math.PI / 180;
+  const ringArea = (r) => { let s = 0; for (let i = 0, n = r.length; i < n; i++) { const a = r[i]; const b = r[(i + 1) % n]; s += (b[0] - a[0]) * RAD * (2 + Math.sin(a[1] * RAD) + Math.sin(b[1] * RAD)); } return Math.abs(s * R_EARTH * R_EARTH / 2); };
+  const inRing = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]; const b = r[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  let hovBox = null; const hovHa = new Map();
+  function floodAt(lng, lat, tiers) {   // the new-water polygon under a point, with its area in hectares (spherical, display geometry)
+    const fc = fvData(); if (!fc) return null;
+    if (!hovBox) hovBox = fc.features.map((f) => { let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
+      f.geometry.coordinates[0].forEach((c) => { if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; }); return [x0, y0, x1, y1]; });
+    for (let i = fc.features.length - 1; i >= 0; i--) {
+      const b = hovBox[i]; if (lng < b[0] || lng > b[2] || lat < b[1] || lat > b[3]) continue;
+      const f = fc.features[i]; if (!tiers.includes(f.properties.t)) continue;
+      const g = f.geometry.coordinates; if (!inRing(lng, lat, g[0]) || g.slice(1).some((h) => inRing(lng, lat, h))) continue;
+      if (!hovHa.has(i)) hovHa.set(i, (ringArea(g[0]) - g.slice(1).reduce((a, h) => a + ringArea(h), 0)) / 1e4);
+      return { t: f.properties.t, ha: hovHa.get(i) };
+    }
+    return null;
+  }
+  const brc = wrap.querySelector(':scope > .maplibregl-control-container .maplibregl-ctrl-bottom-right');   // the main map's controls (moved into the frame above)
+  if (FINE && brc) {
+    const coordEl = document.createElement('div'); coordEl.id = 'coords'; coordEl.setAttribute('aria-hidden', 'true'); brc.appendChild(coordEl);
+    const tipEl = document.createElement('div'); tipEl.id = 'hov-tip'; tipEl.setAttribute('aria-hidden', 'true'); wrap.appendChild(tipEl);
+    let hovT;
+    const coordPos = () => { const sc = brc.querySelector('.maplibregl-ctrl-scale'); if (sc) coordEl.style.right = Math.round(brc.getBoundingClientRect().right - sc.getBoundingClientRect().left + 6) + 'px'; };
+    const hideHov = () => { clearTimeout(hovT); tipEl.classList.remove('on'); };
+    wrap.addEventListener('mousemove', (e) => {
+      if (e.target !== map.getCanvas() || introOn) { coordEl.classList.remove('on'); hideHov(); return; }
+      const r = wrap.getBoundingClientRect(); const x = e.clientX - r.left; const y = e.clientY - r.top; const ll = map.unproject([x, y]);
+      coordEl.textContent = `${Math.abs(ll.lat).toFixed(4)} ${ll.lat >= 0 ? 'N' : 'S'}, ${Math.abs(ll.lng).toFixed(4)} ${ll.lng >= 0 ? 'E' : 'W'}`;
+      coordPos(); coordEl.classList.add('on');
+      hideHov();
+      if (e.buttons || map.getZoom() < 12 || map.isMoving()) return;
+      hovT = setTimeout(() => {
+        const sv = simple(); if (!sv && (!state.flood || (swipeOn() && x < frac * wrap.clientWidth))) return;
+        const hit = floodAt(ll.lng, ll.lat, sv ? MODE_TIERS.baseline : MODE_TIERS[mode]); if (!hit) return;
+        tipEl.textContent = sv ? `New water · ${hit.ha >= 1 ? 'about ' + fmt(hit.ha) + ' ha' : 'under 1 ha'}`
+          : `New water · ${hit.t} confidence · patch ${hit.ha >= 0.1 ? fmt(hit.ha, 1) + ' ha' : 'under 0.1 ha'}`;
+        tipEl.classList.add('on');
+        const tw = tipEl.offsetWidth; const th = tipEl.offsetHeight;
+        tipEl.style.left = Math.max(8, Math.min(x + 14, wrap.clientWidth - tw - 8)) + 'px';
+        tipEl.style.top = (y + 18 + th > wrap.clientHeight - 8 ? y - th - 10 : y + 18) + 'px';
+      }, 140);
+    });
+    wrap.addEventListener('mouseleave', () => { coordEl.classList.remove('on'); hideHov(); });
+    map.on('movestart', hideHov);
+    map.on('moveend', () => { if (coordEl.classList.contains('on')) coordPos(); });
+  }
+
+  // ---- 7. snapshot: the current map view as a PNG with a caption strip (read in the same frame it is drawn) -----
+  function snapshot() {
+    return new Promise((done) => {
+      endIntro(true);
+      map.once('render', () => {
+        try {
+          const src = map.getCanvas(); const W = src.width; const H = src.height; const k = W / (src.clientWidth || W); const sh = Math.round(40 * k);
+          const c = document.createElement('canvas'); c.width = W; c.height = H + sh; const x = c.getContext('2d'); const sv = simple();
+          x.fillStyle = sv ? '#eceef1' : '#05080f'; x.fillRect(0, 0, W, H); x.drawImage(src, 0, 0);
+          const font = (w, px) => `${w} ${Math.round(px * k)}px "Segoe UI",system-ui,Arial,sans-serif`;
+          if (sv || state.prio) prio.slice().reverse().forEach((p) => {   // the pins are HTML, so they are redrawn here
+            const pt = map.project([p.lon, p.lat]); if (pt.x < -20 || pt.y < -20 || pt.x > W / k + 20 || pt.y > H / k + 20) return;
+            const g = grpOf(p.priority_rank); const col = sv ? ['#D32F2F', '#F57C00', '#FBC02D'][g - 1] : C[p.confidence === 'uncertain' ? 'low' : p.confidence] || C.medium;
+            x.beginPath(); x.arc(pt.x * k, pt.y * k, 13 * k, 0, 2 * Math.PI); x.fillStyle = col; x.fill(); x.lineWidth = 2 * k; x.strokeStyle = '#ffffff'; x.stroke();
+            x.fillStyle = sv && g === 1 ? '#ffffff' : C.ink; x.font = font(800, 13); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(p.priority_rank), pt.x * k, pt.y * k + k);
+          });
+          x.fillStyle = '#0f1624'; x.fillRect(0, H, W, sh); x.textBaseline = 'middle'; const my = H + sh / 2 + k; const pad = 14 * k;
+          x.textAlign = 'left'; x.font = font(700, 14); x.fillStyle = '#ffffff'; x.fillText('FloodScope Sardoba', pad, my);
+          const x1 = pad + x.measureText('FloodScope Sardoba').width + 16 * k;
+          x.font = font(400, 13); x.fillStyle = '#c5cedf'; const note = 'potentially exposed, to be verified'; const nw2 = x.measureText(note).width;
+          x.fillText(`Sentinel-1 radar, ${PRE_D.replace(/ \d{4}$/, '')} / ${POST_D}`, x1, my, Math.max(40, W - x1 - nw2 - 2 * pad));
+          x.textAlign = 'right'; x.fillStyle = '#97a3ba'; x.fillText(note, W - pad, my);
+          c.toBlob((b) => { if (!b) { toast('The snapshot could not be made.'); done(0); return; }
+            const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'floodscope_sardoba_map.png'; document.body.appendChild(a); a.click(); a.remove();
+            toast('Saved floodscope_sardoba_map.png'); done(b.size); }, 'image/png');
+        } catch (err) { toast('Snapshot works on the Radar background'); done(0); }
+      });
+      map.triggerRepaint();
+    });
+  }
+  $('#btn-snap').addEventListener('click', snapshot);
+  window.__floodscope = { map, pre, selectPriority, selectValidation, setView, tour, briefing: openBrief, intro, snapshot };
 })();
