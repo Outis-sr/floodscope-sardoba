@@ -1125,22 +1125,79 @@
     ['How sure are we?', `We checked ${vAll} points against a second satellite: ${vOk} matched, ${vBad} did not, ${VC.uncertain_case} were unclear. Experts can see every detail in Expert view.`,
       () => { closeDrawer(true); goHome(); }],
   ];
-  function tourShow(at) {
-    stopPulse(); tourAt = at; let h = '';
-    if (at === 'hi') h = `<div class="g-k">Guide</div><p class="g-p">Hi, I'm Sardo. I can walk you through this flood map in four steps.</p>
-      <div class="g-btns"><button type="button" class="primary" data-g="1">Show me</button><button type="button" class="tb-btn" data-g="off">Not now</button></div>`;
-    else if (at === 'end') h = `<div class="g-k">Guide</div><p class="g-p">That is the whole map. Shall I put it into words for your team?</p>
-      <div class="g-btns"><button type="button" class="primary" data-g="brief">Write the briefing</button><button type="button" class="tb-btn" data-g="off">Close</button></div>`;
+  // ---- Ask Sardo: six fixed questions, answered with fixed sentences and the live numbers (no model, no network) ----
+  const NUMW = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  const noYear = (d) => d.replace(/ \d{4}$/, '');
+  const MONF = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const dtF = (s) => { const a = String(s).split('-'); return `${+a[2]} ${MONF[+a[1] - 1]} ${a[0]}`; };
+  const PRE_F = dtF(P.pre_date); const POST_F = dtF(P.post_date);
+  const top1 = prio.find((p) => p.priority_rank === 1) || prio[0];
+  const toExpert = (fn) => { setView('expert', false); fn(); };
+  const QA = [
+    { q: 'How big is the flood?', kw: { big: 2, size: 2, area: 2, hectare: 2, large: 2, extent: 2, pitch: 2, much: 1, flood: 1 },
+      a: () => `About ${fmt(MB.flood_ha)} hectares of land that was dry on ${noYear(PRE_F)} was under water on ${noYear(POST_F)}. That is roughly ${fmt(Math.round(MB.flood_ha / 0.714 / 1000) * 1000)} football pitches. The honest range is ${fmt(Math.min(MLO.flood_ha, MHI.flood_ha))} to ${fmt(Math.max(MLO.flood_ha, MHI.flood_ha))} hectares.`,
+      act: () => TOUR[0][2]() },
+    { q: 'What is in the water?', kw: { road: 2, crop: 2, farm: 2, expos: 2, damage: 2, affect: 2, what: 1, water: 1 },
+      a: () => `${fmt(MB.cropland_ha)} hectares of farmland and ${fmt(MB.drivable_km, 1)} km of roads people drive on are inside the mapped water. That means potentially exposed, not confirmed damage.`,
+      act: () => { closeDrawer(true); const c = $('#s-cards'); void c.offsetWidth; c.classList.add('hl'); } },
+    { q: 'Where should teams go first?', kw: { first: 2, priorit: 2, team: 2, start: 2, pin: 2, urgent: 2, go: 1, where: 1 },
+      a: () => { const i = sInfo(top1); return `Start with the red pins. Number 1 is ${i.title}: ${i.why}`; },
+      act: () => openPlace(top1.location_id, true) },
+    { q: 'How do you know it is water?', kw: { radar: 2, know: 2, dark: 2, detect: 2, method: 2, how: 1, satellite: 1, work: 1 },
+      a: () => 'Radar bounces off rough ground but slides off smooth water, so water looks dark. We compare a picture from before the breach with one from after. Only places that turned dark count.',
+      btn: ['x4', 'Show me the two pictures'] },
+    { q: 'Can I trust this map?', kw: { trust: 2, sure: 2, accur: 2, check: 2, correct: 2, reliab: 2, valid: 2, confiden: 2, wrong: 2, error: 2 },
+      a: () => `We checked ${vAll} places against a second satellite: ${vOk} matched, ${vBad} did not, ${VC.uncertain_case} were too unclear to judge. It is a map of where to look, not a final verdict. Teams should confirm on the ground.`,
+      btn: ['x5', 'See every check point'] },
+    { q: 'When were the pictures taken?', kw: { when: 2, date: 2, taken: 2, old: 2, recent: 2, time: 1, day: 1 },
+      a: () => { const d = Math.round((Date.parse(P.post_date) - Date.parse(P.breach_date)) / 864e5);
+        return `Before: ${PRE_F}. After: ${POST_F}, ${NUMW[d] || d} day${d === 1 ? '' : 's'} after the dam broke on ${noYear(dtF(P.breach_date))}. Water may have moved since.`; } },
+  ];
+  const ASK_X = { x4: () => toExpert(() => { if (!isRadar()) setBase('post'); $('#swipe').checked = true; setSwipe(0.5); renderLegend(); }),
+    x5: () => toExpert(() => showTab('validation')) };
+  const NO_MATCH = 'I can answer the questions above. For anything else, open Expert view.';
+  // typed question -> 1..6 by keyword score, or 0. Short keywords must match a whole word, longer ones the start of a word.
+  function matchQ(text) {
+    const words = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); let best = 0; let bestS = 1;
+    QA.forEach((x, i) => { let sc = 0; Object.keys(x.kw).forEach((k) => { if (words.some((w) => (k.length <= 3 ? w === k : w.startsWith(k)))) sc += x.kw[k]; });
+      if (sc > bestS) { bestS = sc; best = i + 1; } });
+    return best;
+  }
+  const G_HEAD = '<div class="g-k"><span>Guide</span><button type="button" class="g-min" data-g="off" aria-label="Minimise the guide" title="Minimise (Esc)">&times;</button></div>';
+  const G_FOOT = '<p class="g-foot">Answers come from the map data</p>';
+  const askList = (lead, msg) => `${G_HEAD}${lead ? `<p class="g-lead">${lead}</p>` : ''}<h2 class="g-t g-ask">Ask me</h2>
+      <div class="g-chips">${QA.map((x, i) => `<button type="button" class="g-chip" data-g="a${i + 1}">${x.q}</button>`).join('')}<button type="button" class="g-chip alt" data-g="1">Take the 4-step tour</button><button type="button" class="g-chip alt" data-g="brief">Write the briefing</button></div>
+      <form class="g-form" novalidate><input type="text" id="g-q" placeholder="Or type a question" aria-label="Or type a question" maxlength="120" autocomplete="off" spellcheck="false"><button type="submit" class="tb-btn">Ask</button></form>
+      <p class="g-msg" role="status">${msg ? esc(msg) : ''}</p>${G_FOOT}`;
+  function tourShow(at, msg) {
+    stopPulse(); tourAt = at; let h = ''; const am = /^a([1-6])$/.exec(String(at)); const qa = am ? QA[am[1] - 1] : null;
+    if (at === 'hi') h = askList("Hi, I'm Sardo, your guide to this flood map.", msg);
+    else if (at === 'end') h = askList('That is the whole map.', msg);
+    else if (at === 'ask') h = askList('', msg);
+    else if (qa) h = `${G_HEAD}<h2 class="g-t g-q">${qa.q}</h2><p class="g-p">${esc(qa.a())}</p>
+      <div class="g-btns">${qa.btn ? `<button type="button" class="primary" data-g="${qa.btn[0]}">${qa.btn[1]}</button>` : ''}<button type="button" class="s-link g-back" data-g="ask">&lsaquo; Back to questions</button></div>${G_FOOT}`;
     else if (at !== 'off') { const s = TOUR[at - 1];
       h = `<div class="g-k"><span>Guide &middot; step ${at} of ${TOUR.length}</span><span class="g-dots" aria-hidden="true">${TOUR.map((x, i) => `<i class="${i + 1 === at ? 'on' : ''}"></i>`).join('')}</span></div>
       <h2 class="g-t">${s[0]}</h2><p class="g-p">${esc(s[1])}</p>
       <div class="g-btns"><button type="button" class="tb-btn" data-g="${at - 1 || 'hi'}">Back</button><button type="button" class="primary" data-g="${at < TOUR.length ? at + 1 : 'end'}">${at < TOUR.length ? 'Next' : 'Done'}</button><button type="button" class="tb-btn g-x" data-g="off">Close</button></div>`; }
     bubble.innerHTML = h; bubble.hidden = at === 'off'; $('#sardo-btn').setAttribute('aria-expanded', String(at !== 'off'));
-    if (typeof at === 'number') TOUR[at - 1][2]();
+    bubble.classList.toggle('wide', typeof at !== 'number' && at !== 'off');
+    if (typeof at === 'number') TOUR[at - 1][2](); else if (qa && qa.act) qa.act();
   }
+  const bubbleFocus = () => { const nb = bubble.querySelector('.primary, .g-back, .g-chip'); if (nb) nb.focus({ preventScroll: true }); };
   bubble.addEventListener('click', (e) => { const b = e.target.closest('button[data-g]'); if (!b) return; const g = b.dataset.g;
-    if (g === 'brief') { tourShow('off'); openBrief(); } else { tourShow(/^\d$/.test(g) ? +g : g); const nb = bubble.querySelector('.primary'); if (nb) nb.focus({ preventScroll: true }); } });
-  $('#sardo-btn').addEventListener('click', () => tourShow(tourAt === 'off' ? 'hi' : 'off'));
+    if (g === 'brief') { tourShow('off'); openBrief(); } else if (ASK_X[g]) ASK_X[g]();
+    else if (g === 'off') { tourShow('off'); $('#sardo-btn').focus({ preventScroll: true }); }
+    else { tourShow(/^\d$/.test(g) ? +g : g); bubbleFocus(); } });
+  bubble.addEventListener('submit', (e) => { e.preventDefault(); const q = ($('#g-q') || {}).value || ''; if (!q.trim()) return;
+    const n = matchQ(q);
+    if (n) { tourShow('a' + n); bubbleFocus(); } else { tourShow('ask', NO_MATCH); const i = $('#g-q'); i.value = q; i.focus({ preventScroll: true }); i.select(); } });
+  $('#sardo-btn').addEventListener('click', () => { const list = tourAt === 'hi' || tourAt === 'end' || tourAt === 'ask'; tourShow(list ? 'off' : 'ask'); });
+  function ask(n) {   // for the video recorder: 1-6 opens that answer and runs its action, 0 shows the question list
+    n = Math.round(+n) || 0;
+    if (!simple()) setView('simple', false);
+    endIntro(true); tourShow(n >= 1 && n <= QA.length ? 'a' + n : 'ask');
+  }
   function tour(n) {   // for the video recorder: 1-4 jumps to a step, 0 closes
     n = Math.round(+n) || 0;
     if (n < 1 || n > TOUR.length) { tourShow('off'); return; }
@@ -1399,5 +1456,5 @@
     });
   }
   $('#btn-snap').addEventListener('click', snapshot);
-  window.__floodscope = { map, pre, selectPriority, selectValidation, setView, tour, briefing: openBrief, intro, snapshot };
+  window.__floodscope = { map, pre, selectPriority, selectValidation, setView, tour, ask, briefing: openBrief, intro, snapshot };
 })();

@@ -524,6 +524,36 @@ button.s-card:active{transform:scale(.985)}
 .g-btns .primary{width:auto;padding:0 20px}
 .g-btns .tb-btn{height:40px}
 .g-btns .g-x{margin-left:auto;background:none;border-color:transparent;color:var(--text2);padding:0 var(--s2)}
+/* Ask Sardo: question chips, typed question, answers */
+#sardo-bubble.wide{width:420px;padding-left:var(--s3);padding-right:var(--s3)}
+/* short screens: the wide bubble sits beside the cards instead of under them, so it never covers them */
+@media (max-height:800px) and (min-width:1200px){.v-simple:not(.drawer-open) #sardo-bubble.wide{margin-left:240px;border-bottom-left-radius:var(--r-lg)}}
+@media (max-height:800px){.v-simple.drawer-open #sardo-bubble.wide{max-height:calc(100vh - 505px);overflow-y:auto}}
+.g-min{flex:none;width:28px;height:28px;margin:-4px -8px -4px 0;display:grid;place-items:center;background:none;border:0;border-radius:var(--r-sm);color:var(--text2);font-size:20px;line-height:1;cursor:pointer;transition:background var(--ease),color var(--ease)}
+.g-min:hover{background:var(--panel3);color:#fff}
+.g-min:active{transform:scale(.95)}
+.g-lead{margin:var(--s1) 0 0;font-size:var(--fs-14);line-height:1.4;color:var(--text2)}
+.g-t.g-ask{font-size:var(--fs-20)}
+.g-t.g-q{font-size:var(--fs-20)}
+.g-chips{display:flex;flex-wrap:wrap;gap:6px;margin:var(--s2) 0}
+.g-chip{flex:1 1 auto;height:30px;padding:0 8px;border-radius:var(--r-pill);border:1px solid var(--line2);background:var(--panel2);color:var(--text);font-family:inherit;font-size:var(--fs-13);font-weight:600;white-space:nowrap;cursor:pointer;
+  transition:background var(--ease),border-color var(--ease),color var(--ease)}
+.g-chip:hover{background:var(--panel3);border-color:var(--accent);color:#fff}
+.g-chip:active{transform:scale(.97)}
+.g-chip:focus-visible{border-radius:var(--r-pill)}
+.g-chip.alt{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.g-chip.alt:hover{border-color:var(--accent);color:#fff}
+.g-form{display:flex;gap:6px;margin:0}
+.g-form input{flex:1;min-width:0;height:34px;padding:0 10px;background:var(--bg);border:1px solid var(--line2);border-radius:var(--r);color:var(--text);font-family:inherit;font-size:var(--fs-13);transition:border-color var(--ease),background var(--ease)}
+.g-form input::placeholder{color:var(--dim)}
+.g-form input:hover,.g-form input:focus{border-color:var(--accent)}
+.g-form input:focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-radius:var(--r)}
+.g-form .tb-btn{height:34px;padding:0 var(--s3);font-size:var(--fs-13)}
+.g-msg{margin:6px 0 0;font-size:var(--fs-13);line-height:1.4;color:var(--low)}
+.g-msg:empty{display:none}
+.g-foot{margin:var(--s2) 0 0;font-size:var(--fs-12);color:var(--dim)}
+.g-btns .g-back{padding:var(--s2) 0}
+.g-btns .primary + .g-back{margin-left:var(--s2)}
 
 /* fly-in */
 #s-caption{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:9;font-size:28px;font-weight:700;color:#fff;white-space:nowrap;text-shadow:0 2px 12px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.9);
