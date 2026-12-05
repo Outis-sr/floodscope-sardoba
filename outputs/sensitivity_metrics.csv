@@ -1,0 +1,4 @@
+mode,flood_ha,cropland_ha,drivable_km,all_roads_km,builtup_inside_ha,builtup_within_buffer_ha
+conservative,8720.96,4388.47,30.31,69.93,38.16,454.72
+baseline,14043.35,7769.88,51.26,115.73,94.42,587.8
+liberal,16271.78,9329.3,62.05,132.89,129.84,740.43

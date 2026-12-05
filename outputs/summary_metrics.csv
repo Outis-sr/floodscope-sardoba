@@ -1,0 +1,10 @@
+metric,value,unit,notes
+likely_newly_flooded_area,14043.4,ha,S1A 2020-05-05 vs 2020-04-23; directional VV/VH decrease; permanent_water_mask == 1 and reservoir drawdown excluded; high+medium confidence tiers; sensitivity range 8721 to 16272 ha
+potentially_exposed_cropland,7769.9,ha,"flood mask AND cropland_mask_2020.tif == 1 (ESA WorldCover 2020 class 40); potentially exposed, not confirmed crop loss"
+potentially_exposed_drivable_roads,51.26,km,osm_roads.gpkg is_drivable == True; indicative: OSM geometry postdates May 2020; clipped length inside flood footprint
+potentially_exposed_all_roads,115.73,km,"all highway classes, see exposed_roads_by_class.csv; indicative: OSM geometry postdates May 2020; clipped length inside flood footprint"
+diag_correctly_detected_flooding,11,count,"Reference=flooded / Map=flooded (from 36 validation points; sample only, not area-wide accuracy)"
+diag_false_positives,1,count,Reference=non_flooded / Map=flooded
+diag_missed_flooding,3,count,Reference=flooded / Map=non_flooded
+diag_correctly_non_flooded,13,count,Reference=non_flooded / Map=non_flooded
+diag_uncertain_cases,8,count,"Reference label = uncertain only (8 points); reported, not scored"

@@ -1,0 +1,608 @@
+{
+ "type": "FeatureCollection",
+ "name": "galileo_field_verification_pack",
+ "schema_version": "1.0",
+ "description": "Field verification tasks for the Sardoba flood map. Record a Galileo OSNMA-authenticated, HAS-corrected position with every photo so observations are spoofing-resistant and decimetre-accurate. EGNOS does not cover Uzbekistan.",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.48774,
+     40.513681
+    ]
+   },
+   "properties": {
+    "task_id": "FL-001",
+    "priority_rank": 1,
+    "asset_type": "mixed",
+    "map_confidence": "medium",
+    "what_to_check": "0.77 km of trunk road (A373a, Jizzax-Toshkent road) inside the mapped flood footprint; 1.31 km all classes; 45 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 213 ha); 4.2 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.513681,
+    "target_lon": 68.48774,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.513836,
+     40.505704
+    ]
+   },
+   "properties": {
+    "task_id": "FL-002",
+    "priority_rank": 2,
+    "asset_type": "road",
+    "map_confidence": "medium",
+    "what_to_check": "0.53 km of trunk road (A373a, Jizzax-Toshkent road) inside the mapped flood footprint; 1.58 km all classes; 16 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 34 ha); 21.4 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.505704,
+    "target_lon": 68.513836,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.506547,
+     40.493376
+    ]
+   },
+   "properties": {
+    "task_id": "FL-003",
+    "priority_rank": 3,
+    "asset_type": "mixed",
+    "map_confidence": "medium",
+    "what_to_check": "0.76 km of secondary road (D045) inside the mapped flood footprint; 1.12 km all classes; 24 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 16 ha); 10.8 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.493376,
+    "target_lon": 68.506547,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.555311,
+     40.603207
+    ]
+   },
+   "properties": {
+    "task_id": "FL-004",
+    "priority_rank": 4,
+    "asset_type": "mixed",
+    "map_confidence": "high",
+    "what_to_check": "0.11 km of tertiary road (\u041a\u0425\u041cR-11, \u0443\u043b\u0438\u0446\u0430 \u0416\u043e\u0431\u0430) inside the mapped flood footprint; 2.64 km all classes; 40 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 257 ha); 8.6 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.603207,
+    "target_lon": 68.555311,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.556527,
+     40.510312
+    ]
+   },
+   "properties": {
+    "task_id": "FL-005",
+    "priority_rank": 5,
+    "asset_type": "road",
+    "map_confidence": "medium",
+    "what_to_check": "2.26 km of trunk road (A373a, Toshkent-Jizzax road) inside the mapped flood footprint; 2.53 km all classes; 31 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 50 ha); 5.9 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.510312,
+    "target_lon": 68.556527,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.423846,
+     40.616943
+    ]
+   },
+   "properties": {
+    "task_id": "FL-006",
+    "priority_rank": 6,
+    "asset_type": "mixed",
+    "map_confidence": "medium",
+    "what_to_check": "0.71 km of secondary road (KZ13-02) inside the mapped flood footprint; 1.63 km all classes; 83 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 74 ha); 3.5 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.616943,
+    "target_lon": 68.423846,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.506253,
+     40.600027
+    ]
+   },
+   "properties": {
+    "task_id": "FL-007",
+    "priority_rank": 7,
+    "asset_type": "mixed",
+    "map_confidence": "high",
+    "what_to_check": "0.12 km of residential road (\u0443\u043b\u0438\u0446\u0430 \u0416\u0430\u0441\u0442\u0430\u0440, \u0443\u043b\u0438\u0446\u0430 \u041a\u0435\u04a3\u0434\u0430\u043b\u0430) inside the mapped flood footprint; 1.59 km all classes; 42 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 336 ha); 10.5 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.600027,
+    "target_lon": 68.506253,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.536668,
+     40.561445
+    ]
+   },
+   "properties": {
+    "task_id": "FL-008",
+    "priority_rank": 8,
+    "asset_type": "road",
+    "map_confidence": "high",
+    "what_to_check": "4.47 km of unclassified road inside the mapped flood footprint; 4.59 km all classes; 7 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 11 ha); 8.4 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.561445,
+    "target_lon": 68.536668,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.545172,
+     40.577427
+    ]
+   },
+   "properties": {
+    "task_id": "FL-009",
+    "priority_rank": 9,
+    "asset_type": "road",
+    "map_confidence": "high",
+    "what_to_check": "1.14 km of unclassified road inside the mapped flood footprint; 3.19 km all classes; 25 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 51 ha); 1.5 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.577427,
+    "target_lon": 68.545172,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.483118,
+     40.411549
+    ]
+   },
+   "properties": {
+    "task_id": "FL-010",
+    "priority_rank": 10,
+    "asset_type": "settlement_edge",
+    "map_confidence": "medium",
+    "what_to_check": "0.14 km of unclassified road inside the mapped flood footprint; 0.53 km all classes; 22 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 18 ha); 36.4 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.411549,
+    "target_lon": 68.483118,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.493396,
+     40.580873
+    ]
+   },
+   "properties": {
+    "task_id": "FL-011",
+    "priority_rank": 11,
+    "asset_type": "cropland",
+    "map_confidence": "high",
+    "what_to_check": "0.09 km of service road inside the mapped flood footprint; 3.27 km all classes; 62 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 179 ha); 2.4 ha built-up land inside or within 200 m of the flood margin",
+    "target_lat": 40.580873,
+    "target_lon": 68.493396,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.482254,
+     40.616138
+    ]
+   },
+   "properties": {
+    "task_id": "FL-012",
+    "priority_rank": 12,
+    "asset_type": "cropland",
+    "map_confidence": "high",
+    "what_to_check": "1.02 km of unclassified road inside the mapped flood footprint; 69 ha flooded cropland in this 1 km cell (largest contiguous flooded block touching it: 789 ha)",
+    "target_lat": 40.616138,
+    "target_lon": 68.482254,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.425908,
+     40.430919
+    ]
+   },
+   "properties": {
+    "task_id": "FL-013",
+    "priority_rank": 13,
+    "asset_type": "settlement_edge",
+    "map_confidence": "uncertain",
+    "what_to_check": "16 ha with weak or single-polarisation SAR evidence (not counted in flood totals); 3.9 ha built-up land within 200 m of the uncertain zone",
+    "target_lat": 40.430919,
+    "target_lon": 68.425908,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.46427,
+     40.520745
+    ]
+   },
+   "properties": {
+    "task_id": "FL-014",
+    "priority_rank": 14,
+    "asset_type": "road",
+    "map_confidence": "uncertain",
+    "what_to_check": "13 ha with weak or single-polarisation SAR evidence (not counted in flood totals); 0.20 km of trunk road (A373a, Jizzax-Toshkent road) inside the mapped uncertain zone",
+    "target_lat": 40.520745,
+    "target_lon": 68.46427,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     68.344451,
+     40.405801
+    ]
+   },
+   "properties": {
+    "task_id": "FL-015",
+    "priority_rank": 15,
+    "asset_type": "settlement_edge",
+    "map_confidence": "uncertain",
+    "what_to_check": "8 ha with weak or single-polarisation SAR evidence (not counted in flood totals); 0.02 km of residential road inside the mapped uncertain zone; 3.4 ha built-up land within 200 m of the uncertain zone",
+    "target_lat": 40.405801,
+    "target_lon": 68.344451,
+    "target_crs": "EPSG:4326",
+    "arrival_tolerance_m": 30,
+    "observation": {
+     "water_present": null,
+     "water_depth_cm": null,
+     "asset_passable_or_usable": null,
+     "photo_ids": [],
+     "observed_utc": null,
+     "inspector": null,
+     "comment": null
+    },
+    "gnss": {
+     "constellation": "Galileo",
+     "service": "HAS (E6-B or NTRIP) preferred, Open Service fallback",
+     "has_corrections_applied": null,
+     "horizontal_accuracy_m": null,
+     "osnma_status": null,
+     "osnma_authenticated_fix_utc": null,
+     "measured_lat": null,
+     "measured_lon": null
+    }
+   }
+  }
+ ]
+}

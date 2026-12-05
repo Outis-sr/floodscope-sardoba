@@ -1,0 +1,72 @@
+{
+ "tool": "FloodScope Sardoba v1.0.0",
+ "event": "Sardoba dam breach, Syrdarya Region, Uzbekistan",
+ "breach_date": "2020-05-01",
+ "pre_scene": "S1A_IW_GRDH_1SDV_20200423T012955_20200423T013020_032248_03BAF3_rtc",
+ "pre_date": "2020-04-23",
+ "post_scene": "S1A_IW_GRDH_1SDV_20200505T012956_20200505T013021_032423_03C11E_rtc",
+ "post_date": "2020-05-05",
+ "sensor": "Copernicus Sentinel-1A IW GRD, gamma0 RTC dB, relative orbit 151 descending, 10 m",
+ "analysis_crs": "EPSG:32642",
+ "pilot_area_ha": 87612.5,
+ "permanent_water_rule": "permanent_water_mask.tif == 1 (JRC GSW occurrence >= 80% or WorldCover 2020 == 80)",
+ "thresholds": {
+  "d_vv_strong_db": -3.0,
+  "d_vh_strong_db": -3.0,
+  "d_weak_db": -2.0,
+  "vv_post_open_water_db": -15.0,
+  "vv_post_dark_otsu_db": -12.02,
+  "vh_post_dark_otsu_db": -18.72,
+  "lee_window_px": 5,
+  "lee_enl": 4.4,
+  "min_patch_ha": 0.5,
+  "max_hole_ha": 0.5
+ },
+ "parameters": {
+  "detection": {
+   "lee_window": 5,
+   "lee_enl": 4.4,
+   "d_vv_strong": -3.0,
+   "d_vh_strong": -3.0,
+   "d_weak": -2.0,
+   "vv_post_open_water": -15.0,
+   "min_patch_px": 50,
+   "max_hole_px": 50,
+   "settlement_buffer_m": 200.0
+  },
+  "priority": {
+   "cell_m": 1000,
+   "w_road": 0.35,
+   "w_crop": 0.3,
+   "w_settlement": 0.25,
+   "w_audit": 0.1,
+   "n_ranked": 12,
+   "n_audit": 3,
+   "min_spacing_m": 2000,
+   "road_weights": {
+    "motorway": 1.0,
+    "trunk": 1.0,
+    "primary": 0.9,
+    "secondary": 0.75,
+    "tertiary": 0.6,
+    "unclassified": 0.4,
+    "residential": 0.35,
+    "living_street": 0.35,
+    "service": 0.15,
+    "track": 0.1,
+    "path": 0.05,
+    "footway": 0.05,
+    "construction": 0.05
+   }
+  }
+ },
+ "tuning": "10 development points + label-free Otsu statistics only; 36 validation points never used",
+ "validation_counts": {
+  "correctly_detected_flooding": 11,
+  "false_positive": 1,
+  "missed_flooding": 3,
+  "correctly_non_flooded": 13,
+  "uncertain_case": 8
+ },
+ "interpretation": "Assets inside the footprint are POTENTIALLY EXPOSED. Not confirmed damage, closure or presence of people."
+}

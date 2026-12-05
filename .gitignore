@@ -1,0 +1,21 @@
+# raw data pack: never commit (download instructions in README section 2)
+data/
+uzspace_ch1_sardoba_flood_pack*/
+*.zip
+# environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# organiser documents
+*.pdf
+*.docx
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# other prototypes and work in progress (the deck is submitted separately)
+gemini's one/
+presentation/
