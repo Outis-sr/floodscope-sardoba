@@ -783,3 +783,6 @@ body:not(.role-everyone) #s-cards .r-def{display:none}
   #topbar #find{flex:1 1 40%}
   #topbar #btn-brief{flex:none}
 }
+@media (max-width:899px){
+  #topbar{height:auto!important;min-height:96px;align-content:center;box-sizing:border-box}
+}
