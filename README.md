@@ -34,8 +34,8 @@ Sample check on the 36 validation points (section 4.4): 11 correctly detected, 1
 
 | Member | Role |
 |---|---|
-| Saidumar | `TODO role` |
-| Farhod | `TODO role` |
+| Saidumar | Team lead: product direction, requirements, review of the dashboard, video and pitch |
+| Farhod | Research and design: benchmark of flood platforms, interface rules, user feedback |
 
 ## 3. Project description and proposed solution
 
@@ -347,7 +347,7 @@ outputs/                   deliverables
 filter, the tier rules and the scoring formula and produced the code. No AI or machine-learning model runs
 inside the pipeline: detection is a transparent, rule-based change detection.
 
-**Team contribution.** `TODO team: replace this paragraph with what you did yourselves before submitting.`
+**Team contribution.** The team set the requirements from the challenge brief, chose the product direction (a simple view for responders and an expert view for analysts, role views, the built-in guide), benchmarked existing flood platforms, reviewed every iteration of the dashboard, video and deck, and decided what to keep or change. Code was drafted with an AI coding assistant under that direction, as disclosed above.
 Examples to state only if true: choosing the challenge and the confidence-tier design, reviewing each
 threshold against the dev points, checking the map against the SAR imagery in QGIS, auditing the false
 positive and the three misses, checking priority locations on imagery, testing the pipeline on a second
