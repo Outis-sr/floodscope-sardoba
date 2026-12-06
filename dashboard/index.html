@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FloodScope Sardoba | SAR flood evidence dashboard</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%277%27 fill=%27%230b5cff%27/%3E%3Ccircle cx=%276%27 cy=%276%27 r=%273%27 fill=%27%237ff4ff%27/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="assets/zarra/favicon.png">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -170,16 +170,8 @@
     </div>
     <div id="s-credit" class="s-only">Copernicus Sentinel data 2020 &middot; &copy; OpenStreetMap &middot; OpenFreeMap &middot; Esri imagery</div>
     <div id="sardo" class="s-only">
-      <button type="button" id="sardo-btn" aria-label="Guide: ask Sardo a question" aria-expanded="false" aria-controls="sardo-bubble" title="Guide">
-        <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
-          <rect x="2" y="27" width="14" height="14" rx="2" fill="#2f6bff" stroke="#9cc0ff" stroke-width="1.5"/><path d="M9 27v14M2 34h14" stroke="#9cc0ff"/>
-          <rect x="48" y="27" width="14" height="14" rx="2" fill="#2f6bff" stroke="#9cc0ff" stroke-width="1.5"/><path d="M55 27v14M48 34h14" stroke="#9cc0ff"/>
-          <path d="M16 34h4M44 34h4" stroke="#c5cedf" stroke-width="2.5"/>
-          <path d="M32 18V9" stroke="#c5cedf" stroke-width="2" stroke-linecap="round"/><circle cx="32" cy="7" r="3" fill="#ffc107"/>
-          <rect x="19" y="18" width="26" height="30" rx="10" fill="#eef2fa" stroke="#b3a6ff" stroke-width="2"/>
-          <circle cx="27.5" cy="31" r="2.6" fill="#0f1624"/><circle cx="36.5" cy="31" r="2.6" fill="#0f1624"/>
-          <path d="M27 38q5 4.5 10 0" fill="none" stroke="#0f1624" stroke-width="2" stroke-linecap="round"/>
-        </svg>
+      <button type="button" id="sardo-btn" aria-label="Guide: ask Zarra a question" aria-expanded="false" aria-controls="sardo-bubble" title="Guide">
+        <span class="z-fig"><img class="z-full on" src="assets/zarra/zarra_wave_192.webp" alt="Zarra, the guide" width="96" height="96" loading="eager" decoding="async"><img class="z-full" src="assets/zarra/zarra_scan_192.webp" alt="" width="96" height="96" loading="eager" decoding="async"><img class="z-head" src="assets/zarra/zarra_head_192.webp" alt="" width="56" height="56" loading="lazy" decoding="async"></span>
       </button>
       <div id="sardo-bubble" role="dialog" aria-label="Guide" hidden></div>
     </div>

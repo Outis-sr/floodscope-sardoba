@@ -113,6 +113,8 @@ code{background:var(--panel3);padding:0 var(--s1);border-radius:4px;font-family:
 .net-note{display:flex;align-items:baseline;gap:var(--s2);margin-top:var(--s2);white-space:nowrap;font-size:var(--fs-12);color:var(--text2);animation:fadeflat .2s ease}
 .net-note::before{content:"";width:8px;height:8px;border-radius:50%;background:#f0b429;flex:none}
 .net-note:empty{display:none}
+.net-note{align-items:center}
+.net-note .z-note{flex:none;width:64px;height:64px;object-fit:contain;order:-1}
 .nw{white-space:nowrap}
 
 /* swatches: shared by the layer list and the legend, so they always match */
@@ -503,17 +505,30 @@ button.s-card:active{transform:scale(.985)}
 .s-row:hover{background:var(--panel2)}
 .s-row:active{background:var(--panel3)}
 
-/* Sardo, the guide */
+/* Zarra, the guide */
 #sardo{position:absolute;left:var(--s3);bottom:var(--s3);z-index:6;display:flex;align-items:flex-end;gap:var(--s2);transition:opacity .3s ease;pointer-events:none}
 #sardo > *{pointer-events:auto}
-#sardo-btn{flex:none;width:72px;height:72px;border-radius:50%;border:1px solid var(--line2);background:radial-gradient(circle at 50% 35%,#24345a,#0f1624 70%);box-shadow:var(--shadow);cursor:pointer;padding:0;display:grid;place-items:center}
-#sardo-btn:hover{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),var(--shadow)}
-#sardo-btn:active{transform:scale(.95)}
-#sardo-btn svg{animation:sfloat 3s ease-in-out infinite}
-@keyframes sfloat{0%,100%{transform:translateY(2px)}50%{transform:translateY(-3px)}}
-#sardo-bubble{position:relative;width:348px;max-width:calc(100vw - 120px);background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-lg) var(--r-lg) var(--r-lg) 4px;box-shadow:var(--shadow);padding:var(--s3) var(--s4) var(--s4);
+#sardo-btn{flex:none;position:relative;width:96px;height:96px;padding:0;border:0;background:none;border-radius:var(--r-lg);cursor:pointer}
+#sardo-btn:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--r-lg)}
+/* soft contact shadow under the feet */
+#sardo-btn::before{content:"";position:absolute;left:14%;right:14%;bottom:-5px;height:12px;border-radius:50%;background:radial-gradient(closest-side,rgba(6,12,26,.5),rgba(6,12,26,.18) 60%,transparent);pointer-events:none}
+.z-fig{position:absolute;inset:0;display:block;animation:zfloat 3.2s ease-in-out infinite}
+.z-fig img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .18s ease;filter:drop-shadow(0 2px 5px rgba(6,12,26,.35));pointer-events:none}
+.z-fig img.on{opacity:1}
+.z-fig img.z-head{display:none}
+.z-fig.pop img{animation:zpop .22s ease-out}
+@keyframes zfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes zpop{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@media (max-width:1399px){#sardo-btn{width:72px;height:72px}}
+@media (max-width:899px){#sardo-btn{width:56px;height:56px}#sardo-btn::before{display:none}.z-fig img.z-full{display:none}.z-fig img.z-head{display:block;opacity:1}}
+@media (prefers-reduced-motion:reduce){.z-fig,.z-fig.pop img{animation:none!important}.z-fig img{transition:none!important}}
+#sardo-bubble{position:relative;width:348px;max-width:calc(100vw - 120px);background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:var(--s3) var(--s4) var(--s4);
   margin-bottom:var(--s3);animation:fade .2s ease}
 #sardo-bubble[hidden]{display:none}
+/* the tail that ties the bubble to Zarra */
+#sardo-bubble::before{content:"";position:absolute;left:-7px;bottom:30px;width:12px;height:12px;background:var(--panel);border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);transform:rotate(45deg);pointer-events:none}
+.g-id{display:inline-flex;align-items:center;gap:var(--s2)}
+.g-av{flex:none;width:28px;height:28px;object-fit:contain}
 .g-k{display:flex;align-items:center;justify-content:space-between;font-size:var(--fs-12);font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
 .g-dots{display:flex;gap:5px}
 .g-dots i{width:8px;height:8px;border-radius:50%;background:var(--line2)}
@@ -524,7 +539,7 @@ button.s-card:active{transform:scale(.985)}
 .g-btns .primary{width:auto;padding:0 20px}
 .g-btns .tb-btn{height:40px}
 .g-btns .g-x{margin-left:auto;background:none;border-color:transparent;color:var(--text2);padding:0 var(--s2)}
-/* Ask Sardo: question chips, typed question, answers */
+/* Ask Zarra: question chips, typed question, answers */
 #sardo-bubble.wide{width:420px;padding-left:var(--s3);padding-right:var(--s3)}
 /* short screens: the wide bubble sits beside the cards instead of under them, so it never covers them */
 @media (max-height:800px) and (min-width:1200px){.v-simple:not(.drawer-open) #sardo-bubble.wide{margin-left:240px;border-bottom-left-radius:var(--r-lg)}}
@@ -712,3 +727,6 @@ body:not(.role-everyone) #s-cards .r-def{display:none}
   *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
   .mk.sel::after{display:none}
 }
+/* the guide bubble has no tail when it steps away from Zarra to clear the cards */
+@media (max-height:800px) and (min-width:1200px){.v-simple:not(.drawer-open) #sardo-bubble.wide::before{display:none}}
+@media (min-width:1200px){.v-simple:not(.role-everyone):not(.drawer-open) #sardo-bubble.wide::before,.v-simple.country:not(.drawer-open) #sardo-bubble.wide::before{display:none}}

@@ -104,7 +104,23 @@
     if ((chips[k] || null) === (text || null)) return;
     if (text) chips[k] = text; else delete chips[k];
     $('#status').innerHTML = ['load', 'toast'].filter((x) => chips[x]).map((x) => `<div class="chip-s ${x}">${esc(chips[x])}</div>`).join('');
+    if (k === 'load') zSync();
   }
+  // ---- Zarra's pose: wave (greeting, idle), scan (explaining, finding, loading), celebrate (something finished) ----
+  const Z_SRC = (k) => `assets/zarra/zarra_${k}_192.webp`; const Z_ALT = 'Zarra, the guide';
+  ['wave', 'scan', 'celebrate'].forEach((k) => { const i = new Image(); i.src = Z_SRC(k); });
+  let zPose = 'wave'; let zMood = 'idle'; let zBrief = false; let zCel = 0;
+  function zSet(k) {
+    if (k === zPose) return; zPose = k;
+    const fig = document.querySelector('#sardo-btn .z-fig'); if (!fig) return;
+    const cur = fig.querySelector('img.z-full.on'); const nxt = fig.querySelector('img.z-full:not(.on)'); if (!cur || !nxt) return;
+    nxt.src = Z_SRC(k); nxt.alt = Z_ALT; cur.alt = ''; nxt.classList.add('on'); cur.classList.remove('on');   // 180 ms cross-fade in CSS
+    fig.classList.remove('pop'); void fig.offsetWidth; fig.classList.add('pop'); fig.dataset.pose = k;
+  }
+  const zRest = () => (zBrief ? 'scan' : zMood === 'idle' ? (chips.load && !countryOn ? 'scan' : 'wave') : zMood);
+  function zSync() { if (!zCel) zSet(zRest()); }
+  function zContext(k) { zMood = k; clearTimeout(zCel); zCel = 0; zSync(); }
+  function zCelebrate() { clearTimeout(zCel); zSet('celebrate'); zCel = setTimeout(() => { zCel = 0; zSet(zRest()); }, 2500); }
   function toast(text) { chip('toast', null); chip('toast', text); clearTimeout(toastT); toastT = setTimeout(() => chip('toast', null), 6000); }
 
   // ---- online sources: detect failure, say so, fall back to Radar ------------
@@ -127,7 +143,7 @@
     if (k === 'sat' && introState === 1) { if (ok) introGo(); else endIntro(true); }
     if (!ok && sBase === sk) { sBase = 'radar'; showBase(); if (simple()) toast(`${sk === 'sat' ? 'Satellite' : 'The light map'} needs internet. Showing Radar instead.`); }
     const off = [net.sat === false && 'Satellite', net.ofm === false && 'Streets'].filter(Boolean);
-    $('#net-note').textContent = off.length ? `${off.join(' and ')} ${off.length > 1 ? 'need' : 'needs'} internet.` : '';
+    $('#net-note').innerHTML = off.length ? `<img class="z-note" src="${Z_SRC('scan')}" alt="" width="64" height="64" loading="lazy" decoding="async"><span>${off.join(' and ')} ${off.length > 1 ? 'need' : 'needs'} internet.</span>` : '';
     applyLayers(); updLoading();
   }
   function probe() {
@@ -609,7 +625,7 @@
     onZoom();
     applyLayers();
     probe();
-    if (simple()) { setTimeout(ensureOutline, 60); if (INTRO_FIRST && !startIntro()) { document.body.classList.remove('intro'); sardoGreeted = true; tourShow('hi'); } }
+    if (simple()) { setTimeout(ensureOutline, 60); if (INTRO_FIRST && !startIntro()) { document.body.classList.remove('intro'); zarraGreeted = true; tourShow('hi'); } }
   });
 
   pre.on('load', () => {
@@ -1166,7 +1182,7 @@
   }
   const goHome = () => { map.stop(); map.fitBounds(bounds, { ...fit(), duration: RM ? 0 : 900 }); };
 
-  // ---- Sardo, the guide: a scripted four-step tour (fixed text and live numbers) --------------
+  // ---- Zarra, the guide: a scripted four-step tour (fixed text and live numbers) --------------
   const bubble = $('#sardo-bubble'); let tourAt = 'off';
   const VC = D.validation_counts; const vOk = VC.correctly_detected_flooding + VC.correctly_non_flooded; const vBad = VC.false_positive + VC.missed_flooding;
   const vAll = Object.values(VC).reduce((a, b) => a + b, 0);
@@ -1180,7 +1196,7 @@
     ['How sure are we?', `We checked ${vAll} points against a second satellite: ${vOk} matched, ${vBad} did not, ${VC.uncertain_case} were unclear. Experts can see every detail in Expert view.`,
       () => { closeDrawer(true); goHome(); }],
   ];
-  // ---- Ask Sardo: six fixed questions, answered with fixed sentences and the live numbers (no model, no network) ----
+  // ---- Ask Zarra: six fixed questions, answered with fixed sentences and the live numbers (no model, no network) ----
   const NUMW = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   const noYear = (d) => d.replace(/ \d{4}$/, '');
   const MONF = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1224,7 +1240,8 @@
     road: 'Road view: red stretches are inside the mapped water. That is potentially exposed, not a confirmed closure.',
     farm: 'Farm view: dotted green is cropland inside the mapped water.',
     analyst: 'Analyst view: all evidence, ranges and check points are in the Expert view.' };
-  const G_HEAD = '<div class="g-k"><span>Guide</span><button type="button" class="g-min" data-g="off" aria-label="Minimise the guide" title="Minimise (Esc)">&times;</button></div>';
+  const G_AV = '<img class="g-av" src="assets/zarra/zarra_head_192.webp" alt="" width="28" height="28" loading="lazy" decoding="async">';
+  const G_HEAD = '<div class="g-k"><span class="g-id">' + G_AV + 'Guide</span><button type="button" class="g-min" data-g="off" aria-label="Minimise the guide" title="Minimise (Esc)">&times;</button></div>';
   const G_FOOT = '<p class="g-foot">Answers come from the map data</p>';
   const askList = (lead, msg) => `${G_HEAD}${lead ? `<p class="g-lead">${lead}</p>` : ''}<h2 class="g-t g-ask">Ask me</h2>
       <div class="g-chips">${QA.map((x, i) => `<button type="button" class="g-chip" data-g="a${i + 1}">${x.q}</button>`).join('')}<button type="button" class="g-chip alt" data-g="1">Take the 4-step tour</button><button type="button" class="g-chip alt" data-g="brief">Write the briefing</button></div>
@@ -1232,17 +1249,19 @@
       <p class="g-msg" role="status">${msg ? esc(msg) : ''}</p>${G_FOOT}`;
   function tourShow(at, msg) {
     stopPulse(); tourAt = at; let h = ''; const am = /^a([1-6])$/.exec(String(at)); const qa = am ? QA[am[1] - 1] : null;
-    if (at === 'hi') h = askList(ROLE_HI[role] || "Hi, I'm Sardo, your guide to this flood map.", msg);
+    if (at === 'hi') h = askList(ROLE_HI[role] || "Hi, I'm Zarra, your guide to this flood map.", msg);
     else if (at === 'end') h = askList('That is the whole map.', msg);
     else if (at === 'ask') h = askList(ROLE_HI[role] || '', msg);
     else if (qa) h = `${G_HEAD}<h2 class="g-t g-q">${qa.q}</h2><p class="g-p">${esc(qa.a())}</p>
       <div class="g-btns">${qa.btn ? `<button type="button" class="primary" data-g="${qa.btn[0]}">${qa.btn[1]}</button>` : ''}<button type="button" class="s-link g-back" data-g="ask">&lsaquo; Back to questions</button></div>${G_FOOT}`;
     else if (at !== 'off') { const s = TOUR[at - 1];
-      h = `<div class="g-k"><span>Guide &middot; step ${at} of ${TOUR.length}</span><span class="g-dots" aria-hidden="true">${TOUR.map((x, i) => `<i class="${i + 1 === at ? 'on' : ''}"></i>`).join('')}</span></div>
+      h = `<div class="g-k"><span class="g-id">${G_AV}Guide &middot; step ${at} of ${TOUR.length}</span><span class="g-dots" aria-hidden="true">${TOUR.map((x, i) => `<i class="${i + 1 === at ? 'on' : ''}"></i>`).join('')}</span></div>
       <h2 class="g-t">${s[0]}</h2><p class="g-p">${esc(s[1])}</p>
       <div class="g-btns"><button type="button" class="tb-btn" data-g="${at - 1 || 'hi'}">Back</button><button type="button" class="primary" data-g="${at < TOUR.length ? at + 1 : 'end'}">${at < TOUR.length ? 'Next' : 'Done'}</button><button type="button" class="tb-btn g-x" data-g="off">Close</button></div>`; }
     bubble.innerHTML = h; bubble.hidden = at === 'off'; $('#sardo-btn').setAttribute('aria-expanded', String(at !== 'off'));
     bubble.classList.toggle('wide', typeof at !== 'number' && at !== 'off');
+    // pose: greeting, idle and the "I can answer the questions above" fallback wave; a step, an answer or the question list scan; the end of the tour celebrates
+    if (at === 'end') { zMood = 'wave'; zCelebrate(); } else zContext(at === 'off' ? 'idle' : at === 'hi' || (at === 'ask' && msg) ? 'wave' : 'scan');
     if (typeof at === 'number') TOUR[at - 1][2](); else if (qa && qa.act) qa.act();
   }
   const bubbleFocus = () => { const nb = bubble.querySelector('.primary, .g-back, .g-chip'); if (nb) nb.focus({ preventScroll: true }); };
@@ -1289,17 +1308,17 @@
   }
   let briefFocus = null; let briefTxt = '';
   function openBrief() {
-    const b = briefData(); briefTxt = b.text; $('#brief-body').innerHTML = b.html; $('#brief-msg').textContent = '';
+    const b = briefData(); briefTxt = b.text; zBrief = true; clearTimeout(zCel); zCel = 0; zSync(); $('#brief-body').innerHTML = b.html; $('#brief-msg').textContent = '';
     if ($('#brief').hidden) briefFocus = document.activeElement;
     $('#brief').hidden = false; $('#brief-body').scrollTop = 0; $('#brief-close').focus({ preventScroll: true });
   }
-  function closeBrief() { if ($('#brief').hidden) return; $('#brief').hidden = true; if (briefFocus && briefFocus.isConnected) briefFocus.focus({ preventScroll: true }); briefFocus = null; }
+  function closeBrief() { if ($('#brief').hidden) return; $('#brief').hidden = true; zBrief = false; zSync(); if (briefFocus && briefFocus.isConnected) briefFocus.focus({ preventScroll: true }); briefFocus = null; }
   $('#btn-brief').addEventListener('click', openBrief);
   $('#brief-close').addEventListener('click', closeBrief);
   $('#brief').addEventListener('click', (e) => { if (e.target.id === 'brief') closeBrief(); });
-  $('#brief-copy').addEventListener('click', () => copyText(briefTxt, (r) => { $('#brief-msg').textContent = r ? 'Copied to the clipboard.' : 'Could not copy. Use Download instead.'; }));
+  $('#brief-copy').addEventListener('click', () => copyText(briefTxt, (r) => { $('#brief-msg').textContent = r ? 'Copied to the clipboard.' : 'Could not copy. Use Download instead.'; if (r) zCelebrate(); }));
   $('#brief-dl').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([briefTxt], { type: 'text/plain' }));
-    a.download = 'floodscope_sardoba_brief.txt'; document.body.appendChild(a); a.click(); a.remove(); $('#brief-msg').textContent = 'Saved floodscope_sardoba_brief.txt.'; });
+    a.download = 'floodscope_sardoba_brief.txt'; document.body.appendChild(a); a.click(); a.remove(); $('#brief-msg').textContent = 'Saved floodscope_sardoba_brief.txt.'; zCelebrate(); });
   $('#brief-box').addEventListener('keydown', (e) => {   // keep Tab inside the dialog
     if (e.key !== 'Tab') return; const f = Array.from($('#brief-box').querySelectorAll('button')); const first = f[0]; const last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } });
@@ -1337,13 +1356,13 @@
     map.stop(); if (jump) map.fitBounds(bounds, { ...fit(), duration: 0 });
     map.setMinZoom(MINZ);
     showBase(); applyLayers(); updLoading(); ensureOutline();
-    if (tourAt === 'off' && simple() && !sardoGreeted) { sardoGreeted = true; introT.push(setTimeout(() => { if (simple() && tourAt === 'off' && !introOn) tourShow('hi'); }, 700)); }
+    if (tourAt === 'off' && simple() && !zarraGreeted) { zarraGreeted = true; introT.push(setTimeout(() => { if (simple() && tourAt === 'off' && !introOn) tourShow('hi'); }, 700)); }
   }
-  let sardoGreeted = false;
-  if (simple() && !INTRO_FIRST) { sardoGreeted = true; tourShow('hi'); }
+  let zarraGreeted = false;
+  if (simple() && !INTRO_FIRST) { zarraGreeted = true; tourShow('hi'); }
   const intro = () => { if (!simple()) setView('simple', false); endIntro(true); return startIntro(); };
 
-  // ---- role views: "I am a ..." (Simple). Cards, legend, pins and Sardo's line follow the role; every figure is read from the data. ----
+  // ---- role views: "I am a ..." (Simple). Cards, legend, pins and Zarra's line follow the role; every figure is read from the data. ----
   const isNum = (v) => typeof v === 'number' && isFinite(v);
   const clsName = (h) => cap(String(h).replace(/_/g, ' '));
   const LG_DEF = $('#s-lg-rows').innerHTML;
@@ -1542,7 +1561,7 @@
   map.on('zoom', snapPos);
   const shareBtn = $('#btn-share'); let shareT;
   shareBtn.addEventListener('click', () => { syncUrl(); let href = location.href; try { href = stateUrl().href; } catch (err) { /* keep location.href */ }
-    copyText(href, (ok) => { shareBtn.textContent = ok ? 'Link copied' : 'Could not copy'; shareBtn.classList.toggle('ok', !!ok);
+    copyText(href, (ok) => { shareBtn.textContent = ok ? 'Link copied' : 'Could not copy'; shareBtn.classList.toggle('ok', !!ok); if (ok) zCelebrate();
       clearTimeout(shareT); shareT = setTimeout(() => { shareBtn.textContent = 'Copy link'; shareBtn.classList.remove('ok'); }, 2000); }); });
   // restore (view and intro are read at the top of the file)
   (() => {
@@ -1678,7 +1697,7 @@
           x.textAlign = 'right'; x.fillStyle = '#97a3ba'; x.fillText(note, W - pad, my);
           c.toBlob((b) => { if (!b) { toast('The snapshot could not be made.'); done(0); return; }
             const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'floodscope_sardoba_map.png'; document.body.appendChild(a); a.click(); a.remove();
-            toast('Saved floodscope_sardoba_map.png'); done(b.size); }, 'image/png');
+            toast('Saved floodscope_sardoba_map.png'); zCelebrate(); done(b.size); }, 'image/png');
         } catch (err) { toast('Snapshot works on the Radar background'); done(0); }
       });
       map.triggerRepaint();
