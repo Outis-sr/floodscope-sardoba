@@ -1706,3 +1706,19 @@
   $('#btn-snap').addEventListener('click', snapshot);
   window.__floodscope = { map, pre, selectPriority, selectValidation, setView, tour, ask, briefing: openBrief, intro, snapshot, setRole, country };
 })();
+
+/* phones: the guide stays closed until the mascot is tapped */
+(function(){
+  var mq = window.matchMedia('(max-width:899px)'), btn = document.getElementById('sardo-btn'), bub = document.getElementById('sardo-bubble');
+  if (!btn || !bub) return;
+  btn.addEventListener('click', function(e){
+    if (!mq.matches) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    if (document.body.classList.contains('m-guide')) { document.body.classList.remove('m-guide'); return; }
+    document.body.classList.add('m-guide');
+    if (bub.hidden && window.__floodscope && window.__floodscope.ask) window.__floodscope.ask(0);
+  }, true);
+  document.addEventListener('click', function(e){
+    if (mq.matches && e.target.closest && e.target.closest('.g-min')) document.body.classList.remove('m-guide');
+  }, true);
+})();

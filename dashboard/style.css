@@ -730,3 +730,56 @@ body:not(.role-everyone) #s-cards .r-def{display:none}
 /* the guide bubble has no tail when it steps away from Zarra to clear the cards */
 @media (max-height:800px) and (min-width:1200px){.v-simple:not(.drawer-open) #sardo-bubble.wide::before{display:none}}
 @media (min-width:1200px){.v-simple:not(.role-everyone):not(.drawer-open) #sardo-bubble.wide::before,.v-simple.country:not(.drawer-open) #sardo-bubble.wide::before{display:none}}
+
+/* ---- phones and small tablets (stage 1) ---- */
+#m-more,#m-row,#m-cards-btn,#m-askhint,#m-grab,#m-tabs,#m-back,#m-menu,.tb-m,.m-only,.m-hd{display:none!important}
+@media (max-width:899px){
+  html,body{height:100%;height:100dvh}
+  #topbar{height:auto;flex-wrap:wrap;gap:6px 8px;padding:6px 10px}
+  #topbar .tb-id{order:1;flex:1 1 0;min-width:0;overflow:hidden}
+  #topbar .tb-id *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  #topbar #view{order:2}
+  #topbar #view button{height:36px}
+  #topbar #find{order:3;flex:1 1 0;min-width:0}
+  #topbar #btn-brief{order:4;height:40px}
+  #topbar #btn-share,#topbar #sbase{display:none!important}
+  #find-in{height:40px;font-size:16px}
+  #find-list{width:calc(100vw - 20px)}
+  #g-q{font-size:16px;height:44px}
+  .mk{min-width:32px;min-height:32px}
+  /* simple view */
+  .v-simple #s-cards{left:8px;right:8px;top:8px;width:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .v-simple #s-cards>*{display:none}
+  .v-simple #s-cards>.s-card{display:block;padding:6px 10px 7px;font-size:12px;line-height:1.25;min-height:0}
+  .v-simple #s-cards>.s-card b{font-size:20px;line-height:24px}
+  .v-simple #s-cards>.s-card i{display:none}
+  .v-simple #s-legend,.v-simple #s-credit,.v-simple #toolbar,.v-simple #s-dates{display:none!important}
+  .v-simple #role-bar{left:8px;right:8px;top:auto;bottom:76px;max-width:none;height:44px}
+  .v-simple #role-bar button{height:36px;flex:none}
+  #sardo{left:8px;bottom:8px}
+  #sardo-bubble,#sardo-bubble.wide{display:none;position:fixed;left:8px;right:8px;bottom:72px;width:auto;max-width:none;max-height:60vh;max-height:60dvh;overflow-y:auto;margin-left:0!important;z-index:30}
+  body.m-guide:not(.drawer-open) #sardo-bubble:not([hidden]){display:block}
+  #sardo-bubble::before{display:none!important}
+  .g-chip{min-height:44px}
+  .g-min{width:44px;height:44px}
+  #s-drawer{top:auto;left:0;right:0;bottom:0;width:auto;height:54vh;height:54dvh;border-left:0;border-top:1px solid var(--line2);border-radius:14px 14px 0 0;overflow-y:auto;transform:translateY(105%);z-index:25}
+  #s-drawer.open{transform:none}
+  #s-close{width:44px;height:44px}
+  .v-simple.drawer-open #role-bar,.v-simple.drawer-open #sardo{display:none}
+  /* briefing */
+  #brief{padding:0}
+  #brief-box{width:100%;height:100%;max-height:100dvh;border-radius:0;border:0}
+  .b-nums{grid-template-columns:1fr}
+  #brief-close{width:44px;height:44px}
+  /* expert view: map first, panels below, page scrolls */
+  .v-expert #app{display:flex;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .v-expert #mapwrap{order:-1;flex:none;height:60vh;height:60dvh;position:relative}
+  .v-expert #left,.v-expert #right{width:auto;flex:none;max-height:none;overflow:visible;border:0}
+  .v-expert #steps{max-width:calc(100% - 16px);overflow-x:auto;flex-wrap:nowrap}
+  .v-expert #steps button{flex:none}
+}
+@media (max-width:899px){
+  #topbar .tb-id{flex:1 1 calc(100% - 190px)}
+  #topbar #find{flex:1 1 40%}
+  #topbar #btn-brief{flex:none}
+}

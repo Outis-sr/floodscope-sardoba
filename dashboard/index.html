@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FloodScope Sardoba | SAR flood evidence dashboard</title>
 <link rel="icon" type="image/png" href="assets/zarra/favicon.png">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
@@ -13,6 +13,7 @@
   <div class="tb-id s-only">
     <div class="brand"><span class="logo"></span>FloodScope <b>Sardoba</b></div>
     <div class="tb-sub">Sardoba dam breach, 1 May 2020. Satellite radar view of 5 May 2020.</div>
+    <div class="tb-m">Flood map from satellite radar &middot; 5 May 2020</div>
   </div>
   <div class="tb-x x-only">Expert view: every layer, every number and the radar evidence.</div>
   <div class="tb-sp"></div>
@@ -31,6 +32,7 @@
     <button type="button" data-view="simple" aria-pressed="false" title="The short version: the water, what it touches, where to check">Simple</button>
     <button type="button" data-view="expert" aria-pressed="false" title="Every layer, every number and the radar evidence">Expert</button>
   </div>
+  <button type="button" id="m-more" class="tb-btn" aria-label="More: search, share, briefing, map background, reset" aria-haspopup="dialog" aria-expanded="false" aria-controls="m-menu"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>More</span></button>
 </div>
 <div id="app">
 
@@ -154,12 +156,14 @@
       <p class="s-note">Potentially exposed is not confirmed damage. Road figures are indicative.</p>
       <button type="button" id="s-how-btn" class="s-link" aria-expanded="false" aria-controls="s-how">How do we know?</button>
       <div id="s-how" role="dialog" aria-label="How do we know?" hidden>
+        <p class="m-only" id="m-proof"></p>
         <p>Radar sees calm water as dark. We compare the radar picture from before the breach with the one from after. Only places that turned dark count as new water.</p>
         <button type="button" class="s-link" id="s-how-expert">See every detail in the Expert view &rsaquo;</button>
       </div>
     </div>
     <div id="s-caption" class="s-only" aria-hidden="true">Sardoba reservoir, Uzbekistan</div>
     <div id="s-legend" class="s-only" aria-label="Legend">
+      <div class="m-hd m-only"><b>Legend</b><button type="button" class="m-x" id="m-lg-close" aria-label="Close the legend">&times;</button></div>
       <div id="s-lg-rows">
       <div class="lg"><span class="sw s-flood"></span><span>New water</span></div>
       <div class="lg"><span class="sw s-perm"></span><span>Water that was already there</span></div>
@@ -168,6 +172,12 @@
       </div>
       <label class="wop" title="Makes the new-water fill more see-through"><span>Water layer opacity</span><input type="range" id="wop-s" min="30" max="100" step="5" value="100"><output for="wop-s">100%</output></label>
     </div>
+    <div id="m-row" class="s-only">
+      <button type="button" id="m-note-btn" aria-label="What does potentially exposed mean?" aria-expanded="false">i</button>
+      <button type="button" id="m-legend-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="s-legend">Legend</button>
+    </div>
+    <button type="button" id="m-cards-btn" class="s-only" aria-expanded="false" aria-controls="s-cards">Numbers</button>
+    <span id="m-askhint" class="s-only" aria-hidden="true">Ask me</span>
     <div id="s-credit" class="s-only">Copernicus Sentinel data 2020 &middot; &copy; OpenStreetMap &middot; OpenFreeMap &middot; Esri imagery</div>
     <div id="sardo" class="s-only">
       <button type="button" id="sardo-btn" aria-label="Guide: ask Zarra a question" aria-expanded="false" aria-controls="sardo-bubble" title="Guide">
@@ -180,6 +190,7 @@
       <div id="s-drawer-body"></div>
     </div>
   </main>
+  <button type="button" id="m-grab" class="x-only" aria-label="Make the panel taller" aria-pressed="false"><i></i><span>Taller panel</span></button>
 
   <aside id="right" aria-label="Places to check, evidence, method and downloads">
     <nav class="tabs" role="tablist">
@@ -220,6 +231,24 @@
   </aside>
 </div>
 
+<nav id="m-tabs" class="x-only" role="group" aria-label="Expert sections">
+  <button type="button" data-mtab="map" class="on" aria-pressed="true">Map</button>
+  <button type="button" data-mtab="numbers" aria-pressed="false">Numbers</button>
+  <button type="button" data-mtab="places" aria-pressed="false">Places</button>
+  <button type="button" data-mtab="evidence" aria-pressed="false">Evidence</button>
+</nav>
+<div id="m-back"></div>
+<div id="m-menu" role="dialog" aria-modal="true" aria-label="More" aria-hidden="true">
+  <div class="m-hd"><b>More</b><button type="button" class="m-x" id="m-menu-close" aria-label="Close the menu">&times;</button></div>
+  <div class="m-bd">
+    <div id="m-slot-find"></div>
+    <div id="m-slot-role" class="s-only"></div>
+    <h3 class="s-only">Map background</h3>
+    <div id="m-slot-base" class="s-only"></div>
+    <h3>Share and save</h3>
+    <div id="m-slot-act"></div>
+  </div>
+</div>
 <div id="brief" hidden>
   <div id="brief-box" role="dialog" aria-modal="true" aria-labelledby="brief-h">
     <button type="button" id="brief-close" aria-label="Close the briefing" title="Close (Esc)">&times;</button>
