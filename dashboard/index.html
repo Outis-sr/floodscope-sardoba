@@ -132,11 +132,25 @@
       <button type="button" data-step="5" title="Export the list of places to check"><b>5</b><span>Export</span></button>
     </div>
 
+    <div id="role-bar" class="s-only">
+      <span id="role-l">I am a&hellip;</span>
+      <div class="seg" id="role" role="group" aria-labelledby="role-l">
+        <button type="button" data-role="everyone" class="on" aria-pressed="true" title="The short version for everyone">Everyone</button>
+        <button type="button" data-role="rescue" aria-pressed="false" title="Places to check first, pins up front">Rescue team</button>
+        <button type="button" data-role="road" aria-pressed="false" title="The road network, with the stretches inside the mapped water">Road manager</button>
+        <button type="button" data-role="farm" aria-pressed="false" title="Cropland inside the mapped water">Farming office</button>
+        <button type="button" data-role="resident" aria-pressed="false" title="Find your village and see how near the mapped water is">Resident</button>
+        <button type="button" data-role="water" aria-pressed="false" title="The reservoir, the canals and the new water spreading from it">Water authority</button>
+        <button type="button" data-role="analyst" aria-pressed="false" title="All evidence, ranges and check points">Analyst</button>
+        <button type="button" id="btn-country" aria-pressed="false" title="Six reservoirs across the country. One is analysed so far.">Uzbekistan</button>
+      </div>
+    </div>
     <div id="s-cards" class="s-only" aria-label="Summary">
-      <div class="s-card c-flood"><b><span id="s-k-flood"></span><u>ha</u></b>likely newly flooded</div>
-      <div class="s-card c-crop"><b><span id="s-k-crop"></span><u>ha</u></b>of cropland potentially exposed</div>
-      <div class="s-card c-road"><b><span id="s-k-driv"></span><u>km</u></b>of drivable roads potentially exposed</div>
-      <button type="button" class="s-card c-prio" id="s-card-list" aria-controls="s-drawer" aria-expanded="false" title="Open the list of places"><b><span id="s-k-prio"></span></b>places to check first<i aria-hidden="true">Show the list &rsaquo;</i></button>
+      <div class="s-card c-flood r-def"><b><span id="s-k-flood"></span><u>ha</u></b>likely newly flooded</div>
+      <div class="s-card c-crop r-def"><b><span id="s-k-crop"></span><u>ha</u></b>of cropland potentially exposed</div>
+      <div class="s-card c-road r-def"><b><span id="s-k-driv"></span><u>km</u></b>of drivable roads potentially exposed</div>
+      <button type="button" class="s-card c-prio r-def" id="s-card-list" aria-controls="s-drawer" aria-expanded="false" title="Open the list of places"><b><span id="s-k-prio"></span></b>places to check first<i aria-hidden="true">Show the list &rsaquo;</i></button>
+      <div id="s-rcards"></div>
       <p class="s-note">Potentially exposed is not confirmed damage. Road figures are indicative.</p>
       <button type="button" id="s-how-btn" class="s-link" aria-expanded="false" aria-controls="s-how">How do we know?</button>
       <div id="s-how" role="dialog" aria-label="How do we know?" hidden>
@@ -146,10 +160,12 @@
     </div>
     <div id="s-caption" class="s-only" aria-hidden="true">Sardoba reservoir, Uzbekistan</div>
     <div id="s-legend" class="s-only" aria-label="Legend">
+      <div id="s-lg-rows">
       <div class="lg"><span class="sw s-flood"></span><span>New water</span></div>
       <div class="lg"><span class="sw s-perm"></span><span>Water that was already there</span></div>
       <div class="lg"><span class="sw s-road"></span><span>Road in the water</span></div>
       <div class="lg"><span class="sw s-pins"><i></i><i></i><i></i></span><span>Place to check <em>(red, orange, yellow = check order)</em></span></div>
+      </div>
       <label class="wop" title="Makes the new-water fill more see-through"><span>Water layer opacity</span><input type="range" id="wop-s" min="30" max="100" step="5" value="100"><output for="wop-s">100%</output></label>
     </div>
     <div id="s-credit" class="s-only">Copernicus Sentinel data 2020 &middot; &copy; OpenStreetMap &middot; OpenFreeMap &middot; Esri imagery</div>
